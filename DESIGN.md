@@ -86,7 +86,7 @@ The essentials:
   CharacterManager, skeleton, keyframe animation, costume, VectorTools' rotation table), assets.c
   (textures, fonts' MeasureString, song durations from the package). harness.c runs routes and writes
   the reference's dump format, for testmain.c (build/babymaker-test, headless) and main.c's --test
-  (build/babymaker; also --shot FRAME FILE). vk.c, input.c: see Status 7.
+  (build/babymaker; also --shot FRAME FILE). vk.c, input.c: the program and its renderer; sound.c, out.c: see Sound.
 - Prop shapes come from the player's exe (src/proptables.c) and are built exactly as the
   CreateX methods would (sprites pass by pass, the bed depths drawn in order).
 - The physics "thread" runs where the game signals it (end of GameScreen.Update in AIR_PHASE,
@@ -131,8 +131,8 @@ The essentials:
   check them).
 - Fixed in lzx.c: R0-R2 start at 1 (the copy had 0; 6 textures lost bytes).
 - Content facts: all 75 sound effects are XMA2 (tag 0x166), mono and stereo, rates 43,614-48,076 Hz
-  [guess: odd rates are real; check against decoded sample counts and duration_ms]. The port needs an
-  XMA decoder (FFmpeg's xma2). Songs: two WMA files (FFmpeg
+  [guess: odd rates are real; check against decoded sample counts and duration_ms]. FFmpeg's
+  xma2 decodes them (see Sound). Songs: two WMA files (FFmpeg
   decodes WMA); a 3.1 Song .xnb stores its duration as an object (reader index + int), which FNA
   reads one byte early: the reference build corrects it (>> 8) [verified vs ffprobe: 114,729 and
   230,948 ms]. Music plays in real time (1/60 s per update), not the game's 16 ms clock.
@@ -140,6 +140,24 @@ The essentials:
   images/units/stegersaurus, idle 52 keys and walk 85 keys over 15 bones; mouthanims 22 animations,
   27 frames; outfit = fileSkeleton + fileCostume + [idle, walk]. All match the size
   arithmetic from the decompiled readers.
+
+## Sound (src/sound.c, src/out.c) [verified 2026-12-21 unless marked]
+- sound.c decodes and mixes, with no SDL: effects through FFmpeg's xma2 (the .xnb's own XMA2WAVEFORMATEX
+  put back in front of the data as a RIFF file), each kept at its own rate; songs streamed through
+  wmav2. All 75 effects decode in about 0.2 s, on the first SoundManager.GetSoundEffect. 58 are exactly the length their header states;
+  17 are up to 64 samples (1.5 ms) short, a last partial block FFmpeg drops. Samples are clamped to
+  full scale, as the Xbox's decoder writes 16-bit ones [guess: from what is known of the hardware].
+- Volume is a plain factor, pitch a rate factor of 2^pitch, as FNA does. For MediaPlayer.Volume that is
+  a [guess]: Microsoft's XNA page calls it a decibel scale with 0.0 = -96 dB, but then this game's
+  default music volume, 0.4, would be -58 dB, too quiet to hear. A recording of the original would
+  settle it.
+- out.c queues an update's calls and applies them together with the volumes the update ended with: the
+  game starts a song and then sets its fade-in's volume to 0. Music volume glides over each block.
+- Checks: tests/lockstep.sh compares every play call with the original's (name, volume, pitch, music
+  state per update). tests/sound.sh rebuilds the mix from that log in Python and compares it with what
+  the program writes (--wav): the difference is about -148 dB on all three routes. A normal run through
+  SDL's disk driver gives the title song at gain 0.400 with a -147 dB residual. The original can't be compared by
+  ear or sample: FNA decodes neither XMA nor WMA here.
 
 ## Physics (C, src/farseer/) [verified 2026-11-18 unless marked]
 - The reachable subset of Farseer 2.1.2 ported to C11 (~3,400 lines with src/xmath.h): simulator,

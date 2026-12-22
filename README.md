@@ -6,8 +6,8 @@ Breathe, push, and launch the baby through a hospital for distance.
 The game was written in C# for XNA, so nothing here is emulated or machine-translated: its logic is rewritten as C and
 checked against the original program, frame by frame.
 
-**No game files are in this repository.** You need your own copy of the game; the port reads its pictures, fonts and
-prop shapes from it when it starts.
+**No game files are in this repository.** You need your own copy of the game; the port reads its pictures, sounds,
+fonts and prop shapes from it when it starts.
 
 ## Where it stands: early alpha
 
@@ -15,10 +15,10 @@ Works:
 - The whole game in Baby mode, title to score screen, with the pause menu, outfits and credits. On three scripted
   routes (11,000 frames) every game value, random number and draw call is the same as the original program running on
   FNA; sampled screenshots match it to within 3 of 255 colour levels.
+- All the sound effects and music.
 - Any controller, plugged in at any time, with rumble; and the keyboard.
 
 Not there yet:
-- **No sound or music.**
 - **Nothing is saved**: high scores and settings are forgotten when you quit.
 - Avatar mode starts, but the avatar isn't drawn.
 - No options menu for the port itself. Linux only (x86-64).
@@ -30,9 +30,11 @@ It has been played by scripts far more than by people, so expect rough edges, an
 - Your own copy of Baby Maker Extreme: the package file as an Xbox 360 stores it (a `LIVE` file), or its unpacked
   folder. The one this was made with is 19,824,640 bytes, sha256
   `5ff88530106820d3cf300ff97e2645ec45ab31108027b230e5fcc70680bcc94d`.
-- gcc or clang, make, cmake, ninja, `glslangValidator`, and the Vulkan headers and loader. On Ubuntu:
+- gcc or clang, make, cmake, ninja, pkg-config, `glslangValidator`, the Vulkan headers and loader, and FFmpeg 5.1 or
+  later with its development files. On Ubuntu:
 
-      sudo apt install build-essential cmake ninja-build glslang-tools libvulkan-dev
+      sudo apt install build-essential cmake ninja-build pkg-config glslang-tools libvulkan-dev \
+          libavformat-dev libavcodec-dev libavutil-dev libswresample-dev
 
   SDL3 is built from source and needs the usual development packages for your desktop; SDL's `docs/README-linux.md`
   lists them.
@@ -64,7 +66,7 @@ F11 or Alt+Enter switches full screen. `--windowed`, `--fullscreen` and `--novsy
 
 `ref/` builds the original program, decompiled on your own machine from your own copy, on
 [FNA](https://github.com/FNA-XNA/FNA). `tests/lockstep.sh` plays a scripted route through both and compares every
-frame; `tests/pixels.sh` compares screenshots. [DESIGN.md](DESIGN.md) explains the game, the port and the checks.
+frame; `tests/pixels.sh` compares screenshots; `tests/sound.sh` checks the sound. [DESIGN.md](DESIGN.md) explains the game, the port and the checks.
 
 ## Licence
 

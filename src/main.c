@@ -1,13 +1,14 @@
 // babymaker: Baby Maker Extreme, native (Linux, Vulkan).
 //   babymaker [--game PATH] [--windowed|--fullscreen] [--novsync]
 //   babymaker --test [--game PATH] [--route FILE] [--frames N] [--seed N] [--shot FRAME FILE]...
-//             [--dump FILE] [--drawlog FILE] [--avatar male|female] [--window]
+//             [--dump FILE] [--drawlog FILE] [--avatar male|female] [--window] [--wav FILE]
 // PATH is the player's copy: the Xbox package file (LIVE) or a folder with its unpacked files.
 // Without --game it looks in $BABYMAKER_GAME, then ~/.local/share/babymaker-native/game, then
 // .../package/<the package file>.
 // --test runs a scripted route (tests/routes/) through the real renderer, headless unless --window,
-// with the same dump and draw log as babymaker-test, and screenshots for tests/pixels.sh.
-// Not here yet (DESIGN.md "Next"): sound and music, the save file, the Xbox avatar, the options menu.
+// with the same dump and draw log as babymaker-test, and screenshots for tests/pixels.sh. Test runs are
+// silent; --wav writes what would be heard (48 kHz stereo float, 800 samples an update).
+// Not here yet: the save file, the Xbox avatar, the options menu.
 #include <SDL3/SDL.h>
 #include <dirent.h>
 #include <stdarg.h>
@@ -22,6 +23,7 @@
 #include "game1.h"
 #include "harness.h"
 #include "input.h"
+#include "out.h"
 #include "vk.h"
 
 static bool test;
@@ -169,7 +171,7 @@ static void write_png(const char *path, const uint8_t *rgba, int w, int h)
 // ------------------------------------------------------------------------------------------ main
 int main(int argc, char **argv)
 {
-	const char *game_arg = NULL, *route = NULL, *dump_path = NULL, *draws_path = NULL;
+	const char *game_arg = NULL, *route = NULL, *dump_path = NULL, *draws_path = NULL, *wav_path = NULL;
 	int frames = 0, seed = 1;
 	bool window_test = false;
 	struct { int frame; const char *file; } shots[64];
@@ -187,6 +189,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--seed") && v) { seed = atoi(v); i++; }
 		else if (!strcmp(a, "--dump") && v) { dump_path = v; i++; test = true; }
 		else if (!strcmp(a, "--drawlog") && v) { draws_path = v; i++; test = true; }
+		else if (!strcmp(a, "--wav") && v) { wav_path = v; i++; test = true; }
 		else if (!strcmp(a, "--avatar") && v) { game_avatar_male = strcmp(v, "female") != 0; i++; }
 		else if (!strcmp(a, "--shot") && i + 2 < argc && nshots < 64) { shots[nshots].frame = atoi(argv[i + 1]); shots[nshots].file = argv[i + 2]; nshots++; i += 2; test = true; }
 		else die("unknown argument %s", a);
@@ -199,6 +202,8 @@ int main(int argc, char **argv)
 	SDL_SetHint(SDL_HINT_APP_ID, "babymaker-native");
 	SDL_SetHint(SDL_HINT_APP_NAME, "Baby Maker Extreme");
 	if (!SDL_Init(live ? SDL_INIT_VIDEO | SDL_INIT_GAMEPAD : SDL_INIT_EVENTS)) die("SDL: %s", SDL_GetError());
+	if (!test) out_open_device();   // no device: the game plays on, silent
+	else if (wav_path && !out_open_wav(wav_path)) die("can't write %s", wav_path);
 	if (live) {
 		SDL_WindowFlags flags = SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
 		if (cfg.fullscreen) flags |= SDL_WINDOW_FULLSCREEN;
@@ -244,6 +249,7 @@ int main(int argc, char **argv)
 		if (test) harness_frame(f);
 		game_update(16);   // XNA's fixed step: ElapsedGameTime.Milliseconds of 1/60 s
 		mp_tick();
+		out_update(snd_master_volume, mp_volume());
 		if (test && f + 1 == frames) break;
 		if (game_exit_called()) break;
 		if (test) harness_before_draw(f);
@@ -261,6 +267,7 @@ int main(int argc, char **argv)
 	}
 	if (test) harness_close();
 	free(shot);
+	out_close();
 	vk_shutdown();
 	SDL_Quit();
 	return 0;

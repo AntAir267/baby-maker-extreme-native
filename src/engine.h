@@ -168,6 +168,13 @@ void snd_update(const TimeTracker *t);
 void snd_effect_play(SoundEffect *s, float volume, float pitch, float pan);   // SoundEffect.Play
 extern float snd_master_volume;                             // SoundEffect.MasterVolume
 
+// Sound output, called beside the event log: the device in the game, nothing in tests.
+void plat_sfx_load(const char *name);                       // may decode; called when content loads
+void plat_sfx_play(const char *name, float volume, float pitch);
+void plat_song_play(const char *name);
+void plat_song_pause(bool paused);
+void plat_song_stop(void);
+
 // XNA MediaPlayer (as the reference's stand-in behaves: Play is immediate, the clock is 1/60 s
 // per update, counted after the game's Update by mp_tick)
 enum { MEDIA_STOPPED = 0, MEDIA_PLAYING = 1, MEDIA_PAUSED = 2 };

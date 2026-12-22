@@ -11,6 +11,8 @@
   MonoXNA's notice in `licenses/MonoXNA.txt`; `src/xmath.h` stays under it. FNA is also what the reference build in
   `ref/` runs on.
 - [SDL3](https://github.com/libsdl-org/SDL) (zlib licence): window, input, controllers.
+- [FFmpeg](https://ffmpeg.org) (LGPL 2.1 or later; the system's own libraries): decodes the game's XMA2 effects and WMA
+  songs.
 - [ILSpy](https://github.com/icsharpcode/ILSpy) (MIT) makes the reference build's source from the player's own copy.
 - Vulkan: the system's loader and driver.
 

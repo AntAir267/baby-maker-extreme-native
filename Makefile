@@ -8,6 +8,10 @@ BUILD := build
 # xnb.c has this game's additions at its end.
 ASSET_SRC := src/pkg.c src/lzx.c src/xnb.c
 
+# Sound: XMA2 effects and WMA songs decode through FFmpeg.
+FFMPEG_CFLAGS := $(shell pkg-config --cflags libavformat libavcodec libavutil libswresample)
+FFMPEG_LIBS := $(shell pkg-config --libs libavformat libavcodec libavutil libswresample)
+
 FARSEER_SRC := $(wildcard src/farseer/*.c)
 
 GAME_SRC := src/engine.c src/props.c src/player.c src/game.c src/music.c src/screens2.c src/assets.c src/proptables.c src/drawlog.c src/character.c
@@ -22,7 +26,7 @@ $(BUILD)/babymaker-test: src/testmain.c src/harness.c $(GAME_SRC) $(ASSET_SRC) $
 # Vulkan. Shaders compile to SPIR-V headers at build time. (Adapted from our other XNA port.)
 NATIVE := third_party/native
 SDL_LIB := $(NATIVE)/lib/libSDL3.so.0
-PROG_SRC := src/main.c src/harness.c src/vk.c src/input.c $(GAME_SRC) $(ASSET_SRC) $(FARSEER_SRC)
+PROG_SRC := src/main.c src/harness.c src/vk.c src/input.c src/sound.c src/out.c $(GAME_SRC) $(ASSET_SRC) $(FARSEER_SRC)
 SHADERS := $(BUILD)/shaders/sprite_vert.h $(BUILD)/shaders/sprite_frag.h
 
 $(SDL_LIB):
@@ -39,14 +43,17 @@ $(BUILD)/shaders/%_frag.h: src/shaders/%.frag | $(BUILD)
 $(BUILD)/babymaker: $(PROG_SRC) src/*.h src/farseer/*.h $(SHADERS) $(SDL_LIB) | $(BUILD)
 	mkdir -p $(BUILD)/lib
 	cp -a $(NATIVE)/lib/libSDL3.so* $(BUILD)/lib/
-	$(CC) $(CFLAGS) -I$(NATIVE)/include -I$(BUILD)/shaders -o $@ $(PROG_SRC) \
-		-L$(NATIVE)/lib -lSDL3 -Wl,-rpath,'$$ORIGIN/lib' -lvulkan -lm
+	$(CC) $(CFLAGS) -I$(NATIVE)/include -I$(BUILD)/shaders $(FFMPEG_CFLAGS) -o $@ $(PROG_SRC) \
+		-L$(NATIVE)/lib -lSDL3 -Wl,-rpath,'$$ORIGIN/lib' -lvulkan $(FFMPEG_LIBS) -lm
 
 $(BUILD)/physcheck: tools/physcheck.c $(FARSEER_SRC) src/farseer/*.h src/xmath.h | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ tools/physcheck.c $(FARSEER_SRC) -lm
 
 $(BUILD)/assetcheck: tools/assetcheck.c $(ASSET_SRC) src/*.h | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ tools/assetcheck.c $(ASSET_SRC)
+
+$(BUILD)/soundcheck: tools/soundcheck.c src/sound.c src/assets.c $(ASSET_SRC) src/*.h | $(BUILD)
+	$(CC) $(CFLAGS) $(FFMPEG_CFLAGS) -o $@ tools/soundcheck.c src/sound.c src/assets.c $(ASSET_SRC) $(FFMPEG_LIBS) -lm
 
 $(BUILD)/proptables: tools/proptables.c src/proptables.c src/proptables.h | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ tools/proptables.c src/proptables.c

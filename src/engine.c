@@ -707,6 +707,7 @@ SoundEffect *snd_get(const char *name)
 	SoundEffect *s = xmalloc(sizeof *s);
 	snprintf(s->name, sizeof s->name, "%s", name);
 	sounds[sound_count++] = s;
+	plat_sfx_load(name);
 	return s;
 }
 
@@ -714,8 +715,9 @@ static uint32_t fbits(float f) { uint32_t u; memcpy(&u, &f, 4); return u; }
 
 void snd_effect_play(SoundEffect *s, float volume, float pitch, float pan)
 {
-	(void)pan;
+	(void)pan;   // the game always passes 0
 	plat_event("sfx %s v=%08x p=%08x m=%08x", s->name, fbits(volume), fbits(pitch), fbits(snd_master_volume));
+	plat_sfx_play(s->name, volume, pitch);
 }
 
 typedef struct { SoundEffect *effect; float volume, pitch; int timer; } AttackSound;
@@ -780,6 +782,7 @@ void mp_play(Song *s)
 	mp_position_ticks = 0;
 	mp_state_ = MEDIA_PLAYING;
 	plat_event("song-play %s", s->name);
+	plat_song_play(s->name);
 }
 
 void mp_pause(void)
@@ -787,6 +790,7 @@ void mp_pause(void)
 	if (mp_state_ != MEDIA_PLAYING) return;
 	mp_state_ = MEDIA_PAUSED;
 	plat_event("song-pause");
+	plat_song_pause(true);
 }
 
 void mp_resume(void)
@@ -794,6 +798,7 @@ void mp_resume(void)
 	if (mp_state_ != MEDIA_PAUSED) return;
 	mp_state_ = MEDIA_PLAYING;
 	plat_event("song-resume");
+	plat_song_pause(false);
 }
 
 void mp_stop(void)
@@ -801,6 +806,7 @@ void mp_stop(void)
 	mp_state_ = MEDIA_STOPPED;
 	mp_position_ticks = 0;
 	plat_event("song-stop");
+	plat_song_stop();
 }
 
 int mp_state(void) { return mp_state_; }
