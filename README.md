@@ -35,10 +35,15 @@ It has been played by scripts far more than by people, so expect rough edges, an
   later with its development files. On Ubuntu:
 
       sudo apt install build-essential cmake ninja-build pkg-config glslang-tools libvulkan-dev \
-          libavformat-dev libavcodec-dev libavutil-dev libswresample-dev
+          libavformat-dev libavcodec-dev libavutil-dev libswresample-dev \
+          libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev \
+          libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
+          libwayland-dev libdecor-0-dev libxkbcommon-dev libdrm-dev libgbm-dev libegl1-mesa-dev libgles2-mesa-dev
 
-  SDL3 is built from source and needs the usual development packages for your desktop; SDL's `docs/README-linux.md`
-  lists them.
+  The last three lines are for SDL3, which is built from source: sound, controllers, X11 and Wayland. For other
+  distributions, SDL's
+  [README-linux.md](https://github.com/libsdl-org/SDL/blob/release-3.4.18/docs/README-linux.md) lists their names. The
+  build stops if SDL3 would come out without sound, a window or controllers.
 
 ## Building
 
