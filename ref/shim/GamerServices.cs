@@ -106,7 +106,7 @@ namespace Microsoft.Xna.Framework.GamerServices
 		public Matrix World { get; set; }
 		public Matrix View { get; set; }
 		public Matrix Projection { get; set; }
-		public void Draw(IList<Matrix> bones, AvatarExpression expression) { BabyMaker.Ref.RefCore.Event("avatar-draw"); BabyMaker.Ref.RefDraw.Avatar(); }
+		public void Draw(IList<Matrix> bones, AvatarExpression expression) { BabyMaker.Ref.RefCore.Event("avatar-draw"); BabyMaker.Ref.RefDraw.Avatar(World, View, Projection, bones); }
 	}
 
 	sealed class DoneResult : IAsyncResult

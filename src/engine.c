@@ -243,7 +243,7 @@ void sm_draw(void)   // SpriteManager.Draw
 			if (!flag && avatar && avatar->m_bShouldDraw && s->dc.m_fDepth > avatar->m_fDepth) {
 				flag = true;
 				plat_event("avatar-draw");   // AvatarHandler.Draw (AvatarRenderer.Draw)
-				plat_sb_avatar();
+				plat_sb_avatar(avatar);
 				plat_sb_end();               // SceneRenderer.ResetBatch
 				plat_sb_begin();
 			}

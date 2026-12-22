@@ -96,6 +96,7 @@ The essentials:
   pause menu's trial particles and Buy button are left out). Exit from the pause menu ends the
   test run after that update [guess: the reference's Game.Exit timing is not checked by a route].
 - Routes (tests/routes/): smoke.route (make-smoke.py; title to score screen, 4200 frames),
+  avatar.route (the same in Avatar mode),
   pause.route and err.route (make-menus.py; pause menu with every outfit piece, tips, volumes
   round the clock, credits, other games, pad unplug, restart level: 3110 frames; the score
   screen's B error box, A, then Y restart: 3500 frames).
@@ -109,7 +110,7 @@ The essentials:
 - Draw log (draws.txt; the dump's `dl=` is FNV-1a 64 of the frame's lines): "F <frame>", then
   D (sprite: texture asset name, x, y, src, packed RGBA, rotation, origin, scale, effects, depth),
   S (string: fontMap index, "text", same fields), B (Begin: the 16 matrix floats), E (End),
-  C (Clear), P (DrawUserPrimitives type and count), A (avatar draw). Line forms as in
+  C (Clear), P (DrawUserPrimitives type and count), A (avatar draw: its matrices and bones). Line forms as in
   our other XNA port's draw log, plus B/E/C/P/A.
 - Facts the draw log settled [verified: draw lockstep]: the batch matrix is all zeros until the
   first SceneRenderer.MoveCamera (frame 0's first two batches, before the splash screen draws, use it); textures
@@ -157,6 +158,25 @@ The essentials:
   the program writes (--wav): the difference is about -148 dB on all three routes. A normal run through
   SDL's disk driver gives the title song at gain 0.400 with a -147 dB residual. The original can't be compared by
   ear or sample: FNA decodes neither XMA nor WMA here.
+
+## Avatar (src/avatar.c, src/antavatar/) [verified 2026-12-21 unless marked]
+- avatar.c is AvatarHandler: the bones it sets (71 local transforms, most left at identity), the
+  world matrix and the camera (orthographic, one unit a pixel, looking along +Z, so world +X is
+  screen left). The draw log's A lines hold every value it hands to AvatarRenderer.Draw, on both
+  sides: identical on avatar.route (B at the choice; male and female), pause, smoke and err.
+- src/antavatar/ turns those into lit triangles (AntBox 360's library, copied unchanged; fixes go
+  there first). The figure is its stand-in, or the player's own 360sona .glb. vk.c draws it into the
+  same 1280x720 image with a depth buffer cleared before each avatar.
+- Layer [guess]: over every sprite queued before it, under those after it, which is what its depth
+  asks for (1001: over the room and baby, under the HUD). The original draws it inside an open
+  Deferred batch, so by XNA's documentation the earlier sprites would be flushed over it and hide
+  it; players did see their avatars, so that isn't what the console showed.
+- Light [guess]: the game keeps AvatarRenderer's defaults, whose values Microsoft's pages don't
+  give. Ours comes from the upper left on the camera's side.
+- Height [guess]: 1.7 m for the stand-in; an imported avatar's is measured. The game scales every
+  avatar to 250 pixels, so it only shifts the figure slightly.
+- tests/avatar.sh: stand-in, female, hidden, a made-up .glb and five files that must be refused (the
+  program says why and uses the stand-in). No real 360sona export has been tried in this port.
 
 ## Save file (src/save.c) [verified 2026-12-21]
 - The original's SaveData.sav: Game1.optionSet as XmlSerializer writes it, in the user's folder

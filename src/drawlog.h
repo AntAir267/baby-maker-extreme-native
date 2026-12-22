@@ -14,7 +14,7 @@ void drawlog_string(fonts f, const char *s, Vector2 pos, Color c, float rot, Vec
 void drawlog_begin(const float m[16]);
 void drawlog_end(void);
 void drawlog_clear(Color c);
-void drawlog_avatar(void);
+void drawlog_avatar(const AvatarHandler *a);
 
 const char *drawlog_frame_lines(void);   // "" when nothing was drawn
 uint64_t drawlog_frame_hash(void);      // FNV-1a 64 over the lines, each followed by '\n'

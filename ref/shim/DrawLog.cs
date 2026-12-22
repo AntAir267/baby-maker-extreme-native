@@ -8,7 +8,7 @@
 //   E                                              SpriteBatch.End
 //   C <rgba>                                       GraphicsDevice.Clear
 //   P <primitive type> <count>                     GraphicsDevice.DrawUserPrimitives
-//   A                                              AvatarRenderer.Draw
+//   A <world> <view> <projection> {<bone>: <local transform>}  AvatarRenderer.Draw (bones left at identity omitted)
 // <rgba> is Color.PackedValue (A<<24|B<<16|G<<8|R). Fonts print as SceneRenderer's fontMap index.
 using System;
 using System.Collections.Generic;
@@ -68,7 +68,14 @@ namespace BabyMaker.Ref
 		public static void Prim<T>(GraphicsDevice d, PrimitiveType type, T[] v, int offset, int count) where T : struct, IVertexType
 		{ Add($"P {(int)type} {count}"); d.DrawUserPrimitives(type, v, offset, count); }
 
-		public static void Avatar() => Add("A");
+		static string M(Matrix m) => $" {F(m.M11)} {F(m.M12)} {F(m.M13)} {F(m.M14)} {F(m.M21)} {F(m.M22)} {F(m.M23)} {F(m.M24)} {F(m.M31)} {F(m.M32)} {F(m.M33)} {F(m.M34)} {F(m.M41)} {F(m.M42)} {F(m.M43)} {F(m.M44)}";
+		public static void Avatar(Matrix world, Matrix view, Matrix projection, IList<Matrix> bones)
+		{
+			if (!On) return;
+			var s = new StringBuilder("A" + M(world) + M(view) + M(projection));
+			for (int i = 0; i < bones.Count; i++) if (bones[i] != Matrix.Identity) s.Append($" {i}:").Append(M(bones[i]));
+			Add(s.ToString());
+		}
 
 		public static ulong Hash()
 		{

@@ -14,7 +14,7 @@ FFMPEG_LIBS := $(shell pkg-config --libs libavformat libavcodec libavutil libswr
 
 FARSEER_SRC := $(wildcard src/farseer/*.c)
 
-GAME_SRC := src/save.c src/engine.c src/props.c src/player.c src/game.c src/music.c src/screens2.c src/assets.c src/proptables.c src/drawlog.c src/character.c
+GAME_SRC := src/save.c src/engine.c src/avatar.c src/props.c src/player.c src/game.c src/music.c src/screens2.c src/assets.c src/proptables.c src/drawlog.c src/character.c
 
 all: $(BUILD)/assetcheck $(BUILD)/physcheck $(BUILD)/babymaker-test $(BUILD)/babymaker
 
@@ -26,8 +26,10 @@ $(BUILD)/babymaker-test: src/testmain.c src/harness.c $(GAME_SRC) $(ASSET_SRC) $
 # Vulkan. Shaders compile to SPIR-V headers at build time. (Adapted from our other XNA port.)
 NATIVE := third_party/native
 SDL_LIB := $(NATIVE)/lib/libSDL3.so.0
+# The avatar's figure: AntBox 360's antavatar, copied as it is (CREDITS.md), so built without our warnings.
+AVATAR_LIB := $(BUILD)/libantavatar.a
 PROG_SRC := src/main.c src/harness.c src/vk.c src/input.c src/sound.c src/out.c $(GAME_SRC) $(ASSET_SRC) $(FARSEER_SRC)
-SHADERS := $(BUILD)/shaders/sprite_vert.h $(BUILD)/shaders/sprite_frag.h
+SHADERS := $(BUILD)/shaders/sprite_vert.h $(BUILD)/shaders/sprite_frag.h $(BUILD)/shaders/avatar_vert.h $(BUILD)/shaders/avatar_frag.h
 
 $(SDL_LIB):
 	tools/build-sdl3.sh
@@ -40,10 +42,16 @@ $(BUILD)/shaders/%_frag.h: src/shaders/%.frag | $(BUILD)
 	mkdir -p $(BUILD)/shaders
 	glslangValidator -V --vn $*_frag_spv -o $@ $<
 
-$(BUILD)/babymaker: $(PROG_SRC) src/*.h src/farseer/*.h $(SHADERS) $(SDL_LIB) | $(BUILD)
+$(AVATAR_LIB): src/antavatar/*.c src/antavatar/*.h | $(BUILD)
+	mkdir -p $(BUILD)/antavatar
+	for f in avatar glb json skeleton; do $(CC) $(CFLAGS) -w -c -o $(BUILD)/antavatar/$$f.o src/antavatar/$$f.c || exit 1; done
+	rm -f $@
+	ar rcs $@ $(BUILD)/antavatar/*.o
+
+$(BUILD)/babymaker: $(PROG_SRC) $(AVATAR_LIB) src/*.h src/antavatar/*.h src/farseer/*.h $(SHADERS) $(SDL_LIB) | $(BUILD)
 	mkdir -p $(BUILD)/lib
 	cp -a $(NATIVE)/lib/libSDL3.so* $(BUILD)/lib/
-	$(CC) $(CFLAGS) -I$(NATIVE)/include -I$(BUILD)/shaders $(FFMPEG_CFLAGS) -o $@ $(PROG_SRC) \
+	$(CC) $(CFLAGS) -I$(NATIVE)/include -I$(BUILD)/shaders $(FFMPEG_CFLAGS) -o $@ $(PROG_SRC) $(AVATAR_LIB) \
 		-L$(NATIVE)/lib -lSDL3 -Wl,-rpath,'$$ORIGIN/lib' -lvulkan $(FFMPEG_LIBS) -lm
 
 $(BUILD)/physcheck: tools/physcheck.c $(FARSEER_SRC) src/farseer/*.h src/xmath.h | $(BUILD)

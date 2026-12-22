@@ -17,8 +17,12 @@
 #include "assets.h"
 #include "sprite_vert.h"   // build/shaders: glslangValidator --vn output
 #include "sprite_frag.h"
+#include "avatar_vert.h"
+#include "avatar_frag.h"
+#include "antavatar/antavatar.h"
 
-enum { FRAMES = 2, MAX_QUADS = 32768, MAX_BATCHES = 8192, MAX_SETS = 1024, MAX_SWAP = 8, TEX_SLOTS = 2048 };
+enum { FRAMES = 2, MAX_QUADS = 32768, MAX_BATCHES = 8192, MAX_SETS = 1024, MAX_SWAP = 8, TEX_SLOTS = 2048,
+	AVATAR_DRAWS = 4 };   // avatar draws a frame (the game makes one)
 
 typedef struct { float x, y, u, v; uint32_t rgba; } Vertex;
 
@@ -54,12 +58,12 @@ static struct {
 	VkDescriptorPool dpool;
 	VkDescriptorSetLayout dsl;
 	VkPipelineLayout layout;
-	VkPipeline pipe;
+	VkPipeline pipe, avatar_pipe;
 	VkRenderPass rpass;
-	VkSampler sampler;
-	VkImage target;
-	VkDeviceMemory target_mem;
-	VkImageView target_view;
+	VkSampler sampler, repeat;
+	VkImage target, depth;
+	VkDeviceMemory target_mem, depth_mem;
+	VkImageView target_view, depth_view;
 	VkFramebuffer fb;
 	VkBuffer index_buf;
 	VkDeviceMemory index_mem;
@@ -72,7 +76,15 @@ static struct {
 		VkBuffer vbuf;
 		VkDeviceMemory vmem;
 		Vertex *verts;
+		VkBuffer abuf;       // the avatar's vertices
+		VkDeviceMemory amem;
+		ab_vertex *averts;
 	} f[FRAMES];
+	ab_avatar *avatar;
+	ab_vertex *avatar_cpu;
+	size_t avatar_max;   // vertices a draw needs
+	GpuTex **avatar_tex, *white;
+	int avatar_ntex, avatar_draws;
 	int cur;
 	bool in_frame;
 	uint32_t quads;
@@ -131,7 +143,8 @@ static int make_image(int w, int h, int levels, VkFormat fmt, VkImageUsageFlags 
 	CHECK(vkAllocateMemory(V.dev, &ai, NULL, mem));
 	CHECK(vkBindImageMemory(V.dev, *img, *mem, 0));
 	VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = *img, .viewType = VK_IMAGE_VIEW_TYPE_2D,
-		.format = fmt, .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, (uint32_t)levels, 0, 1 } };
+		.format = fmt, .subresourceRange = { usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT ? VK_IMAGE_ASPECT_DEPTH_BIT
+			: VK_IMAGE_ASPECT_COLOR_BIT, 0, (uint32_t)levels, 0, 1 } };
 	CHECK(vkCreateImageView(V.dev, &vi, NULL, view));
 	return 0;
 }
@@ -166,13 +179,13 @@ static void one_shot_end(VkCommandBuffer cmd)
 	vkFreeCommandBuffers(V.dev, V.pool, 1, &cmd);
 }
 
-static VkDescriptorSet make_set(VkImageView view)
+static VkDescriptorSet make_set(VkImageView view, VkSampler sampler)
 {
 	VkDescriptorSetAllocateInfo ai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .descriptorPool = V.dpool,
 		.descriptorSetCount = 1, .pSetLayouts = &V.dsl };
 	VkDescriptorSet set;
 	if (vkAllocateDescriptorSets(V.dev, &ai, &set) != VK_SUCCESS) return VK_NULL_HANDLE;
-	VkDescriptorImageInfo ii = { V.sampler, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+	VkDescriptorImageInfo ii = { sampler, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
 	VkWriteDescriptorSet w = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set, .descriptorCount = 1,
 		.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii };
 	vkUpdateDescriptorSets(V.dev, 1, &w, 0, NULL);
@@ -186,7 +199,7 @@ static size_t level_size(int fmt, int w, int h)
 	return bw * bh * (fmt == XNB_DXT1 ? 8 : 16);
 }
 
-static GpuTex *upload(const XnbTexture *x)
+static GpuTex *upload(const XnbTexture *x, VkSampler sampler)
 {
 	GpuTex *g = calloc(1, sizeof *g);
 	g->w = x->width;
@@ -229,7 +242,7 @@ static GpuTex *upload(const XnbTexture *x)
 	vkDestroyBuffer(V.dev, sb, NULL);
 	vkFreeMemory(V.dev, sm, NULL);
 	free(decoded);
-	g->set = make_set(g->view);
+	g->set = make_set(g->view, sampler);
 	track(g);
 	return g;
 }
@@ -243,7 +256,7 @@ static GpuTex *gpu_tex(const XnbTexture *x)
 		if (V.map[k].key == x) return V.map[k].tex;
 		if (!V.map[k].key) {
 			V.map[k].key = x;
-			V.map[k].tex = upload(x);
+			V.map[k].tex = upload(x, V.sampler);
 			return V.map[k].tex;
 		}
 	}
@@ -391,22 +404,36 @@ int vk_init(SDL_Window *win, bool vsync, char *err, size_t errlen)
 		.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
 		.maxLod = VK_LOD_CLAMP_NONE };
 	CHECK(vkCreateSampler(V.dev, &sci, NULL, &V.sampler));
+	sci.addressModeU = sci.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;   // glTF's default, for an imported avatar
+	CHECK(vkCreateSampler(V.dev, &sci, NULL, &V.repeat));
 
-	// The game's 1280x720 image and its render pass.
-	VkAttachmentDescription att = { 0, VK_FORMAT_R8G8B8A8_UNORM, VK_SAMPLE_COUNT_1_BIT, VK_ATTACHMENT_LOAD_OP_CLEAR,
+	// The game's 1280x720 image, the avatar's depth buffer and their render pass.
+	VkFormatProperties fp;
+	vkGetPhysicalDeviceFormatProperties(V.phys, VK_FORMAT_D32_SFLOAT, &fp);
+	VkFormat dfmt = fp.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT ? VK_FORMAT_D32_SFLOAT : VK_FORMAT_D16_UNORM;
+	VkAttachmentDescription att[2] = { { 0, VK_FORMAT_R8G8B8A8_UNORM, VK_SAMPLE_COUNT_1_BIT, VK_ATTACHMENT_LOAD_OP_CLEAR,
 		VK_ATTACHMENT_STORE_OP_STORE, VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_ATTACHMENT_STORE_OP_DONT_CARE,
-		VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL };
-	VkAttachmentReference ref = { 0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL };
-	VkSubpassDescription sub = { 0, VK_PIPELINE_BIND_POINT_GRAPHICS, .colorAttachmentCount = 1, .pColorAttachments = &ref };
-	VkSubpassDependency dep = { VK_SUBPASS_EXTERNAL, 0, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-		VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, 0 };
-	VkRenderPassCreateInfo rpi = { VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO, .attachmentCount = 1, .pAttachments = &att,
+		VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL },
+		{ 0, dfmt, VK_SAMPLE_COUNT_1_BIT, VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_ATTACHMENT_STORE_OP_DONT_CARE,   // cleared before each avatar
+		VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_ATTACHMENT_STORE_OP_DONT_CARE,
+		VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL } };
+	VkAttachmentReference ref = { 0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL }, dref = { 1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL };
+	VkSubpassDescription sub = { 0, VK_PIPELINE_BIND_POINT_GRAPHICS, .colorAttachmentCount = 1, .pColorAttachments = &ref,
+		.pDepthStencilAttachment = &dref };
+	const VkPipelineStageFlags dst = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+	const VkAccessFlags dw = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+	VkSubpassDependency dep = { VK_SUBPASS_EXTERNAL, 0, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | dst,
+		VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | dst, VK_ACCESS_TRANSFER_READ_BIT | dw,
+		VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | dw, 0 };
+	VkRenderPassCreateInfo rpi = { VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO, .attachmentCount = 2, .pAttachments = att,
 		.subpassCount = 1, .pSubpasses = &sub, .dependencyCount = 1, .pDependencies = &dep };
 	CHECK(vkCreateRenderPass(V.dev, &rpi, NULL, &V.rpass));
 	if (make_image(VK_GAME_W, VK_GAME_H, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
-		&V.target, &V.target_mem, &V.target_view)) { snprintf(err, errlen, "can't make the render target"); return -1; }
-	VkFramebufferCreateInfo fbi = { VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, .renderPass = V.rpass, .attachmentCount = 1,
-		.pAttachments = &V.target_view, .width = VK_GAME_W, .height = VK_GAME_H, .layers = 1 };
+		&V.target, &V.target_mem, &V.target_view)
+		|| make_image(VK_GAME_W, VK_GAME_H, 1, dfmt, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, &V.depth, &V.depth_mem, &V.depth_view)) { snprintf(err, errlen, "can't make the render target"); return -1; }
+	VkImageView views[2] = { V.target_view, V.depth_view };
+	VkFramebufferCreateInfo fbi = { VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, .renderPass = V.rpass, .attachmentCount = 2,
+		.pAttachments = views, .width = VK_GAME_W, .height = VK_GAME_H, .layers = 1 };
 	CHECK(vkCreateFramebuffer(V.dev, &fbi, NULL, &V.fb));
 
 	// The pipeline.
@@ -429,10 +456,26 @@ int vk_init(SDL_Window *win, bool vsync, char *err, size_t errlen)
 	VkPipelineColorBlendStateCreateInfo cbs = { VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, .attachmentCount = 1, .pAttachments = &blend };
 	VkDynamicState dyn[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
 	VkPipelineDynamicStateCreateInfo ds = { VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = 2, .pDynamicStates = dyn };
+	VkPipelineDepthStencilStateCreateInfo dss = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO };   // sprites: no depth
 	VkGraphicsPipelineCreateInfo gpi = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, .stageCount = 2, .pStages = st,
 		.pVertexInputState = &vis, .pInputAssemblyState = &ias, .pViewportState = &vps, .pRasterizationState = &rs,
-		.pMultisampleState = &ms, .pColorBlendState = &cbs, .pDynamicState = &ds, .layout = V.layout, .renderPass = V.rpass };
+		.pMultisampleState = &ms, .pDepthStencilState = &dss, .pColorBlendState = &cbs, .pDynamicState = &ds, .layout = V.layout, .renderPass = V.rpass };
 	CHECK(vkCreateGraphicsPipelines(V.dev, VK_NULL_HANDLE, 1, &gpi, NULL, &V.pipe));
+	vkDestroyShaderModule(V.dev, vs, NULL);
+	vkDestroyShaderModule(V.dev, fs, NULL);
+
+	// The avatar's: triangles in clip space, depth-tested.
+	vs = shader(avatar_vert_spv, sizeof avatar_vert_spv);
+	fs = shader(avatar_frag_spv, sizeof avatar_frag_spv);
+	st[0].module = vs;
+	st[1].module = fs;
+	vb.stride = sizeof(ab_vertex);
+	va[0] = (VkVertexInputAttributeDescription){ 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(ab_vertex, x) };
+	va[1] = (VkVertexInputAttributeDescription){ 1, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(ab_vertex, r) };
+	va[2] = (VkVertexInputAttributeDescription){ 2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(ab_vertex, u) };
+	dss.depthTestEnable = dss.depthWriteEnable = VK_TRUE;
+	dss.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+	CHECK(vkCreateGraphicsPipelines(V.dev, VK_NULL_HANDLE, 1, &gpi, NULL, &V.avatar_pipe));
 	vkDestroyShaderModule(V.dev, vs, NULL);
 	vkDestroyShaderModule(V.dev, fs, NULL);
 
@@ -481,17 +524,26 @@ void vk_shutdown(void)
 		vkDestroySemaphore(d, V.f[i].acquired, NULL);
 		vkDestroyBuffer(d, V.f[i].vbuf, NULL);
 		vkFreeMemory(d, V.f[i].vmem, NULL);
+		vkDestroyBuffer(d, V.f[i].abuf, NULL);
+		vkFreeMemory(d, V.f[i].amem, NULL);
 	}
 	for (uint32_t i = 0; i < MAX_SWAP; i++) if (V.render_done[i]) vkDestroySemaphore(d, V.render_done[i], NULL);
 	vkDestroyBuffer(d, V.index_buf, NULL);
 	vkFreeMemory(d, V.index_mem, NULL);
+	free(V.avatar_cpu);
+	free(V.avatar_tex);
 	vkDestroyPipeline(d, V.pipe, NULL);
+	vkDestroyPipeline(d, V.avatar_pipe, NULL);
 	vkDestroyFramebuffer(d, V.fb, NULL);
 	vkDestroyImageView(d, V.target_view, NULL);
 	vkDestroyImage(d, V.target, NULL);
 	vkFreeMemory(d, V.target_mem, NULL);
+	vkDestroyImageView(d, V.depth_view, NULL);
+	vkDestroyImage(d, V.depth, NULL);
+	vkFreeMemory(d, V.depth_mem, NULL);
 	vkDestroyRenderPass(d, V.rpass, NULL);
 	vkDestroySampler(d, V.sampler, NULL);
+	vkDestroySampler(d, V.repeat, NULL);
 	vkDestroyPipelineLayout(d, V.layout, NULL);
 	vkDestroyDescriptorSetLayout(d, V.dsl, NULL);
 	vkDestroyDescriptorPool(d, V.dpool, NULL);   // frees the sets
@@ -529,6 +581,7 @@ static void frame_begin(Color clear)
 	vkCmdBindIndexBuffer(cmd, V.index_buf, 0, VK_INDEX_TYPE_UINT32);
 	V.quads = 0;
 	V.nbatch = 0;
+	V.avatar_draws = 0;
 	V.in_frame = true;
 }
 
@@ -639,6 +692,90 @@ void vk_text(const XnbFont *f, const char *text, Vector2 pos, Color c, float rot
 		}
 		pen_x += k[1] + k[2];
 	}
+}
+
+// --- the avatar ---
+
+// RGBA8 -> a texture with its smaller levels (box filter).
+static GpuTex *rgba_tex(const uint8_t *rgba, int w, int h)
+{
+	enum { LEVELS = sizeof ((XnbTexture *)0)->data / sizeof ((XnbTexture *)0)->data[0] };
+	XnbTexture x = { .width = w, .height = h, .format = XNB_COLOR };
+	uint8_t *lv[LEVELS] = { 0 };
+	for (int l = 0; l < LEVELS; l++) {
+		int lw = w >> l > 1 ? w >> l : 1, lh = h >> l > 1 ? h >> l : 1;
+		lv[l] = malloc((size_t)lw * lh * 4);
+		if (!lv[l]) break;
+		if (!l) for (size_t i = 0; i < (size_t)w * h; i++) {   // Color is B, G, R, A
+			lv[0][i * 4] = rgba[i * 4 + 2]; lv[0][i * 4 + 1] = rgba[i * 4 + 1]; lv[0][i * 4 + 2] = rgba[i * 4]; lv[0][i * 4 + 3] = rgba[i * 4 + 3];
+		} else {
+			int pw = w >> (l - 1) > 1 ? w >> (l - 1) : 1, ph = h >> (l - 1) > 1 ? h >> (l - 1) : 1;
+			for (int y = 0; y < lh; y++) for (int i = 0; i < lw; i++) for (int c = 0; c < 4; c++) {
+				int x0 = i * 2 < pw ? i * 2 : pw - 1, x1 = x0 + 1 < pw ? x0 + 1 : x0, y0 = y * 2 < ph ? y * 2 : ph - 1, y1 = y0 + 1 < ph ? y0 + 1 : y0;
+				const uint8_t *p = lv[l - 1];
+				lv[l][(y * lw + i) * 4 + c] = (uint8_t)((p[(y0 * pw + x0) * 4 + c] + p[(y0 * pw + x1) * 4 + c] + p[(y1 * pw + x0) * 4 + c] + p[(y1 * pw + x1) * 4 + c] + 2) / 4);
+			}
+		}
+		x.data[l] = lv[l];
+		x.size[l] = (uint32_t)lw * (uint32_t)lh * 4;
+		x.levels = l + 1;
+		if (lw == 1 && lh == 1) break;
+	}
+	GpuTex *g = x.levels ? upload(&x, V.repeat) : NULL;
+	for (int l = 0; l < LEVELS; l++) free(lv[l]);
+	return g;
+}
+
+int vk_avatar_load(ab_avatar *a)
+{
+	V.avatar = NULL;
+	if (!a) return 0;
+	static const uint8_t white[4] = { 255, 255, 255, 255 };
+	V.white = rgba_tex(white, 1, 1);
+	V.avatar_ntex = ab_avatar_texture_count(a);
+	V.avatar_tex = calloc((size_t)V.avatar_ntex + 1, sizeof *V.avatar_tex);
+	V.avatar_max = ab_avatar_draw(a, NULL, NULL, NULL, NULL, NULL, 0);
+	V.avatar_cpu = malloc(V.avatar_max * sizeof(ab_vertex));
+	if (!V.white || !V.avatar_tex || !V.avatar_cpu) return -1;
+	VkPhysicalDeviceProperties pr;
+	vkGetPhysicalDeviceProperties(V.phys, &pr);
+	for (int i = 0; i < V.avatar_ntex; i++) {
+		int w, h;
+		const uint8_t *px = ab_avatar_texture(a, i, &w, &h);
+		if (px && (uint32_t)w <= pr.limits.maxImageDimension2D && (uint32_t)h <= pr.limits.maxImageDimension2D) V.avatar_tex[i] = rgba_tex(px, w, h);
+	}
+	for (int i = 0; i < FRAMES; i++)
+		if (make_buffer((VkDeviceSize)V.avatar_max * AVATAR_DRAWS * sizeof(ab_vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, &V.f[i].abuf,
+			&V.f[i].amem, (void **)&V.f[i].averts)) return -1;
+	V.avatar = a;
+	return 0;
+}
+
+void vk_avatar(const AvatarHandler *h)
+{
+	if (!V.avatar || V.avatar_draws == AVATAR_DRAWS) return;
+	if (!V.in_frame) frame_begin((Color){ 0, 0, 0, 255 });
+	flush();   // the sprites so far go under it
+	size_t n = ab_avatar_draw(V.avatar, (const float *)h->bones, (const float *)&h->world, (const float *)&h->view,
+		(const float *)&h->projection, V.avatar_cpu, V.avatar_max);
+	uint32_t base = (uint32_t)(V.avatar_max * (size_t)V.avatar_draws++);
+	memcpy(V.f[V.cur].averts + base, V.avatar_cpu, n * sizeof(ab_vertex));
+	VkCommandBuffer cmd = V.f[V.cur].cmd;
+	VkClearAttachment ca = { VK_IMAGE_ASPECT_DEPTH_BIT, 0, { .depthStencil = { 1.0f, 0 } } };
+	VkClearRect cr = { { { 0, 0 }, { VK_GAME_W, VK_GAME_H } }, 0, 1 };
+	vkCmdClearAttachments(cmd, 1, &ca, 1, &cr);
+	VkDeviceSize zero = 0;
+	vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, V.avatar_pipe);
+	vkCmdBindVertexBuffers(cmd, 0, 1, &V.f[V.cur].abuf, &zero);
+	for (size_t i = 0, e; i < n; i = e) {
+		int t = V.avatar_cpu[i].texture;
+		for (e = i + 3; e < n && V.avatar_cpu[e].texture == t; e += 3) {}
+		GpuTex *g = t >= 0 && t < V.avatar_ntex && V.avatar_tex[t] ? V.avatar_tex[t] : V.white;
+		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, V.layout, 0, 1, &g->set, 0, NULL);
+		vkCmdDraw(cmd, (uint32_t)((e < n ? e : n) - i), 1, base + (uint32_t)i, 0);
+	}
+	vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, V.pipe);
+	vkCmdBindVertexBuffers(cmd, 0, 1, &V.f[V.cur].vbuf, &zero);
 }
 
 void vk_frame_end(void)

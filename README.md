@@ -12,16 +12,18 @@ fonts and prop shapes from it when it starts.
 ## Where it stands: early alpha
 
 Works:
-- The whole game in Baby mode, title to score screen, with the pause menu, outfits and credits. On three scripted
-  routes (11,000 frames) every game value, random number and draw call is the same as the original program running on
+- The whole game, in Baby mode and Avatar mode, title to score screen, with the pause menu, outfits and credits. On four scripted
+  routes (15,000 frames) every game value, random number and draw call is the same as the original program running on
   FNA; sampled screenshots match it to within 3 of 255 colour levels.
 - All the sound effects and music.
 - High scores and volume settings are saved, in `~/.local/share/babymaker-native/save/SaveData.sav`. It is the original's
   own save format.
+- Avatar mode, with a plain stand-in figure, or your own avatar: export it from 360sona as a `.glb` with "Numbered" bones
+  and put it at `~/.local/share/babymaker-native/avatar.glb`. `--avatar female` changes the stand-in, and the baby's sex
+  with it. No Microsoft avatar files are included.
 - Any controller, plugged in at any time, with rumble; and the keyboard.
 
 Not there yet:
-- Avatar mode starts, but the avatar isn't drawn.
 - No options menu for the port itself. Linux only (x86-64).
 
 It has been played by scripts far more than by people, so expect rough edges, and please report them.

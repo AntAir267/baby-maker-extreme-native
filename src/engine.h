@@ -130,9 +130,19 @@ AnimateParticle *pm_get_particle(void);
 void pm_update(const TimeTracker *t);
 void pm_draw(void);
 
-// AvatarHandler (the Xbox avatar): the reference draws nothing and logs "avatar-draw"; the port
-// will draw AntBox 360's avatar layer here.
-typedef struct { float m_fDepth; bool m_bShouldDraw; bool male; } AvatarHandler;
+// AvatarHandler (the Xbox avatar, avatar.c): the reference logs what it passes to AvatarRenderer and
+// draws nothing; the port draws src/antavatar's figure with it.
+enum { AVATAR_BONES = 71 };
+typedef struct {
+	float m_fDepth;
+	bool m_bShouldDraw, male;
+	float height;
+	Matrix bones[AVATAR_BONES], world, view, projection;
+} AvatarHandler;
+extern float game_avatar_height;
+void avatar_init(AvatarHandler *a, bool male);
+void avatar_set_rotations(AvatarHandler *a, float neck, float arm, float leg, float body, Vector2 position, float depth);
+void avatar_update(AvatarHandler *a);
 extern AvatarHandler *sr_avatar;
 
 // ------------------------------------------------------------------------------- ControlManager
@@ -209,5 +219,5 @@ void plat_sb_draw_string(fonts f, const char *s, Vector2 pos, Color c, float rot
 void plat_sb_begin(void);   // the transform is sr_batch_matrix()
 void plat_sb_end(void);
 void plat_sb_clear(Color c);   // GraphicsDevice.Clear
-void plat_sb_avatar(void);     // AvatarRenderer.Draw, between two batches
+void plat_sb_avatar(const AvatarHandler *a);     // AvatarRenderer.Draw, between two batches
 Vector2 plat_measure_string(fonts f, const char *s);

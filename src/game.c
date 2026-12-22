@@ -33,10 +33,7 @@ bool game_avatar_is_male(void) { return m_avatar && m_avatar->male; }
 
 void game_load_avatar(void)   // new AvatarHandler(ActiveMenuIndex)
 {
-	memset(&avatar_storage, 0, sizeof avatar_storage);
-	avatar_storage.m_fDepth = 0.0f;
-	avatar_storage.m_bShouldDraw = true;
-	avatar_storage.male = game_avatar_male;
+	avatar_init(&avatar_storage, game_avatar_male);
 	m_avatar = &avatar_storage;
 	sr_avatar = m_avatar;
 }
@@ -271,7 +268,7 @@ static void logo_draw(LogoScreenHelper *l)
 	for (int i = 0; i < 5; i++) spr_draw(l->m_outfitSprites[i]);
 	if (m_avatar) {
 		m_avatar->m_bShouldDraw = true;
-		m_avatar->m_fDepth = PAUSE_DEPTH;   // SetRotations(..., PAUSE_DEPTH): the pose itself is drawing only
+		avatar_set_rotations(m_avatar, -1.0f, 0.0f, 0.5f, 0.0f, vec2(-200.0f - l->m_fReadyTimer * 1000.0f, -200.0f), PAUSE_DEPTH);
 	}
 	if (l->m_bIsComplete) spr_draw(l->m_getReady);
 }
@@ -684,7 +681,7 @@ void game_update(int elapsed_ms)   // Game1.Update
 		m_stkScreens[num]->update(m_stkScreens[num], &m_tUpdateTracker);
 	}
 	pm_update(&m_tUpdateTracker);
-	// (avatar.Update: view/projection for the avatar drawing)
+	if (m_avatar) avatar_update(m_avatar);
 }
 
 void game_draw(int elapsed_ms)   // Game1.Draw

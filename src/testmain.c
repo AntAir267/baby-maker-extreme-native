@@ -42,7 +42,7 @@ void plat_sb_draw_string(fonts f, const char *str, Vector2 p, Color c, float rot
 void plat_sb_begin(void) { drawlog_begin(sr_batch_matrix()); }
 void plat_sb_end(void) { drawlog_end(); }
 void plat_sb_clear(Color c) { drawlog_clear(c); }
-void plat_sb_avatar(void) { drawlog_avatar(); }
+void plat_sb_avatar(const AvatarHandler *a) { drawlog_avatar(a); }
 void plat_sfx_load(const char *n) { (void)n; }   // the events above are compared; nothing is heard
 void plat_sfx_play(const char *n, float v, float p) { (void)n; (void)v; (void)p; }
 void plat_song_play(const char *n) { (void)n; }

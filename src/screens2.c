@@ -557,12 +557,10 @@ static void create_outfit(PauseScreen *ps)   // PauseScreen.CreateOutfit
 	ps->m_iOutfitIndex = 0;
 }
 
-static void avatar_set_rotations_depth(float depth)   // AvatarHandler.SetRotations(-1, 0, 0.5, 0, (-100, 0), depth)
+static void pause_pose_avatar(float depth)
 {
-	// The bone transforms it also sets are for the avatar renderer (not hooked up yet); the depth
-	// decides where in the sprite list the avatar draws.
 	AvatarHandler *a = game_get_avatar();
-	if (a) a->m_fDepth = depth;
+	if (a) avatar_set_rotations(a, -1.0f, 0.0f, 0.5f, 0.0f, vec2(-100.0f, 0.0f), depth);
 }
 
 static void pause_button(PauseScreen *ps, int id)
@@ -633,7 +631,7 @@ static void pause_draw(Screen *s, const TimeTracker *t)
 		if (ps->m_player->m_bAvatar) {
 			AvatarHandler *a = game_get_avatar();
 			a->m_bShouldDraw = true;
-			avatar_set_rotations_depth(PAUSE_DEPTH);
+			pause_pose_avatar(PAUSE_DEPTH);
 		} else {
 			for (int k = 0; k < 5; k++) {
 				ps->m_outfitSprites[k]->dc.m_vPosition = vec2_add(ps->m_pauseBg->dc.m_vPosition, vec2(100.0f, 0.0f));
@@ -668,7 +666,7 @@ static void pause_update(Screen *s, const TimeTracker *t)
 		game_pop_screen("Restart");
 		game_save_global_options();
 	}
-	if (!ps->m_bChangeOutfit) avatar_set_rotations_depth(BABY_DEPTH);
+	if (!ps->m_bChangeOutfit) pause_pose_avatar(BABY_DEPTH);
 }
 
 static bool pressed_back_or_b(int a) { return cm_pressed_back(a) || cm_pressed_start(a) || cm_pressed_button(a, BTN_B); }

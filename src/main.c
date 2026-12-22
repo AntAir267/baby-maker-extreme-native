@@ -1,7 +1,7 @@
 // babymaker: Baby Maker Extreme, native (Linux, Vulkan).
 //   babymaker [--game PATH] [--windowed|--fullscreen] [--novsync]
 //   babymaker --test [--game PATH] [--route FILE] [--frames N] [--seed N] [--shot FRAME FILE]...
-//             [--dump FILE] [--drawlog FILE] [--avatar male|female] [--window] [--wav FILE] [--save FILE]
+//             [--dump FILE] [--drawlog FILE] [--avatar male|female] [--avatar-file FILE] [--hide-avatar] [--window] [--wav FILE] [--save FILE]
 // PATH is the player's copy: the Xbox package file (LIVE) or a folder with its unpacked files.
 // Without --game it looks in $BABYMAKER_GAME, then ~/.local/share/babymaker-native/game, then
 // .../package/<the package file>.
@@ -9,7 +9,9 @@
 // with the same dump and draw log as babymaker-test, and screenshots for tests/pixels.sh. Test runs are
 // silent; --wav writes what would be heard (48 kHz stereo float, 800 samples an update).
 // The save file is ~/.local/share/babymaker-native/save/SaveData.sav; test runs use --save FILE or none.
-// Not here yet: the Xbox avatar, the options menu.
+// The avatar in Avatar mode is the player's own (--avatar-file FILE, else ~/.local/share/babymaker-native/
+// avatar.glb, a 360sona export) or our stand-in; --avatar sets its body type, --hide-avatar leaves it out.
+// Not here yet: the options menu.
 #include <SDL3/SDL.h>
 #include <dirent.h>
 #include <errno.h>
@@ -20,6 +22,7 @@
 #include <sys/stat.h>
 #include <time.h>
 
+#include "antavatar/antavatar.h"
 #include "assets.h"
 #include "drawlog.h"
 #include "game1.h"
@@ -77,7 +80,7 @@ void plat_sb_draw_string(fonts f, const char *str, Vector2 p, Color c, float rot
 void plat_sb_begin(void) { drawlog_begin(sr_batch_matrix()); vk_begin(sr_batch_matrix()); }
 void plat_sb_end(void) { drawlog_end(); vk_end(); }
 void plat_sb_clear(Color c) { drawlog_clear(c); vk_clear(c); }
-void plat_sb_avatar(void) { drawlog_avatar(); }   // the Xbox avatar: not drawn yet (DESIGN.md)
+void plat_sb_avatar(const AvatarHandler *a) { drawlog_avatar(a); vk_avatar(a); }
 
 // ---------------------------------------------------------------------------------- the user's folder
 static const char *home(void) { const char *h = getenv("HOME"); return h ? h : "."; }
@@ -150,6 +153,28 @@ static const char *find_game(const char *arg)
 	return NULL;
 }
 
+// ---------------------------------------------------------------------------------------- the avatar
+static ab_avatar *load_avatar(const char *file)   // --avatar-file; the user's folder is not looked at in test runs
+{
+	static char path[1024];
+	struct stat st;
+	if (!file && !test) {
+		data_path(path, sizeof path, "/avatar.glb");
+		if (!stat(path, &st)) file = path;
+	}
+	if (file) {
+		const char *why = "";
+		ab_avatar *a = ab_avatar_create_from_glb(file, NULL, &why);
+		if (a && ab_avatar_height(a) > 0.01f) { SDL_Log("avatar: %s", file); game_avatar_height = ab_avatar_height(a); return a; }
+		if (a) { ab_avatar_destroy(a); why = "it has no height"; }
+		char msg[1400];
+		snprintf(msg, sizeof msg, "Your avatar can't be used: %s.\n%s\n\nThe stand-in figure will take its place.", why, file);
+		SDL_Log("%s", msg);
+		if (!test) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Baby Maker Extreme", msg, win);
+	}
+	return ab_avatar_create_standin(&(ab_avatar_desc){ game_avatar_male ? AB_BODY_MALE : AB_BODY_FEMALE, game_avatar_height });
+}
+
 // ------------------------------------------------------------------ RGBA -> PNG (stored deflate)
 static uint32_t crc32b(uint32_t c, const uint8_t *d, size_t n)
 {
@@ -207,9 +232,9 @@ static void write_png(const char *path, const uint8_t *rgba, int w, int h)
 // ------------------------------------------------------------------------------------------ main
 int main(int argc, char **argv)
 {
-	const char *game_arg = NULL, *route = NULL, *dump_path = NULL, *draws_path = NULL, *wav_path = NULL;
+	const char *game_arg = NULL, *route = NULL, *dump_path = NULL, *draws_path = NULL, *wav_path = NULL, *avatar_file = NULL;
 	int frames = 0, seed = 1;
-	bool window_test = false;
+	bool window_test = false, hide_avatar = false;
 	struct { int frame; const char *file; } shots[64];
 	int nshots = 0;
 	for (int i = 1; i < argc; i++) {
@@ -228,6 +253,8 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--save") && v) { save_file = v; i++; }
 		else if (!strcmp(a, "--wav") && v) { wav_path = v; i++; test = true; }
 		else if (!strcmp(a, "--avatar") && v) { game_avatar_male = strcmp(v, "female") != 0; i++; }
+		else if (!strcmp(a, "--avatar-file") && v) { avatar_file = v; i++; }
+		else if (!strcmp(a, "--hide-avatar")) hide_avatar = true;
 		else if (!strcmp(a, "--shot") && i + 2 < argc && nshots < 64) { shots[nshots].frame = atoi(argv[i + 1]); shots[nshots].file = argv[i + 2]; nshots++; i += 2; test = true; }
 		else die("unknown argument %s", a);
 	}
@@ -250,6 +277,11 @@ int main(int argc, char **argv)
 	}
 	char err[256] = "";
 	if (vk_init(win, cfg.vsync, err, sizeof err)) die("graphics: %s", err);
+	ab_avatar *avatar = hide_avatar ? NULL : load_avatar(avatar_file);
+	// The game keeps AvatarRenderer's default light, whose values aren't documented; this one shines from
+	// the upper left on the game's side of the figure (its camera looks along +Z).
+	if (avatar) ab_avatar_set_light(avatar, (float[]){ 0.5f, 0.5f, 0.5f }, (float[]){ -0.4f, -0.6f, 0.7f }, (float[]){ 0.6f, 0.6f, 0.6f });
+	if (vk_avatar_load(avatar)) die("graphics: no memory for the avatar");
 	if (!assets_open(game, err, sizeof err)) die("%s: %s", game, err);
 	size_t exe_size;
 	uint8_t *exe = assets_read("584E07D1/BabyMaker.exe", &exe_size);
@@ -307,6 +339,7 @@ int main(int argc, char **argv)
 	free(shot);
 	out_close();
 	vk_shutdown();
+	ab_avatar_destroy(avatar);
 	SDL_Quit();
 	return 0;
 }

@@ -10,6 +10,7 @@
 #include "xnb.h"
 
 typedef struct SDL_Window SDL_Window;
+typedef struct ab_avatar ab_avatar;
 
 enum { VK_GAME_W = 1280, VK_GAME_H = 720 };
 
@@ -28,5 +29,9 @@ void vk_begin(const float m[16]);        // the batch transform, row major (XNA 
 void vk_end(void);
 void vk_sprite(const XnbTexture *t, Vector2 pos, const Rectangle *src, Color c, float rot, Vector2 origin,
 	Vector2 scale, int effects);
+// The avatar's figure (kept by the caller, NULL for none), and AvatarRenderer.Draw with it: drawn over
+// what the frame has so far, depth-tested against itself only.
+int vk_avatar_load(ab_avatar *a);
+void vk_avatar(const AvatarHandler *h);
 void vk_text(const XnbFont *f, const char *s, Vector2 pos, Color c, float rot, Vector2 origin, Vector2 scale,
 	int effects);

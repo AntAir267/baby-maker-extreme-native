@@ -293,10 +293,10 @@ void player_update(Player *p, const TimeTracker *t, bool active)
 		p->m_propDecor[k]->dc.m_vPosition = s->dc.m_vPosition;
 		p->m_propDecor[k]->dc.m_fRotation = s->dc.m_fRotation;
 	}
-	// AvatarHandler.SetRotations(..., 1001) and ShouldDraw = m_bBabyLaunched. The pose (bone rotations
-	// from the baby's sprites) is drawing only; the depth and flag decide where in the sprite list it draws.
-	if (sr_avatar) {
-		sr_avatar->m_fDepth = 1001.0f;
+	if (sr_avatar) {   // the avatar takes the baby's place, posed from its sprites
+		float r0 = p->m_sprites[0]->dc.m_fRotation;
+		avatar_set_rotations(sr_avatar, p->m_sprites[1]->dc.m_fRotation - r0, p->m_sprites[3]->dc.m_fRotation - r0,
+			p->m_sprites[2]->dc.m_fRotation - r0, r0, vec2_sub(sr_camera_position(), p->m_sprites[0]->dc.m_vPosition), 1001.0f);
 		sr_avatar->m_bShouldDraw = p->m_bBabyLaunched;
 	}
 	if (p->m_iLeapTimer > 0) {

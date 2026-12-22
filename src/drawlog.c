@@ -77,4 +77,20 @@ void drawlog_begin(const float m[16])
 
 void drawlog_end(void) { add("E"); }
 void drawlog_clear(Color c) { add("C %08x", packed(c)); }
-void drawlog_avatar(void) { add("A"); }
+void drawlog_avatar(const AvatarHandler *a)
+{
+	if (!logging) return;
+	static const Matrix one = { .M11 = 1.0f, .M22 = 1.0f, .M33 = 1.0f, .M44 = 1.0f };
+	char s[4000];
+	size_t n = 0;
+	const Matrix *m[3] = { &a->world, &a->view, &a->projection };
+	for (int i = 0; i < 3 + AVATAR_BONES; i++) {
+		const float *f = i < 3 ? &m[i]->M11 : &a->bones[i - 3].M11;
+		bool same = i >= 3;
+		for (int k = 0; same && k < 16; k++) same = f[k] == (&one.M11)[k];
+		if (same || n + 160 > sizeof s) continue;
+		if (i >= 3) n += (size_t)snprintf(s + n, sizeof s - n, " %d:", i - 3);
+		for (int k = 0; k < 16; k++) n += (size_t)snprintf(s + n, sizeof s - n, " %08x", fb(f[k]));
+	}
+	add("A%s", s);
+}
