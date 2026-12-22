@@ -1,0 +1,60 @@
+# Baby Maker Extreme: native port.
+CC ?= cc
+CFLAGS ?= -O2 -g
+CFLAGS += -std=c11 -D_GNU_SOURCE -Wall -Wextra -Wno-unused-parameter -ffp-contract=off
+BUILD := build
+
+# Asset layer: pkg.c, lzx.c, xnb.c started as copies of our other XNA port's;
+# xnb.c has this game's additions at its end.
+ASSET_SRC := src/pkg.c src/lzx.c src/xnb.c
+
+FARSEER_SRC := $(wildcard src/farseer/*.c)
+
+GAME_SRC := src/engine.c src/props.c src/player.c src/game.c src/music.c src/screens2.c src/assets.c src/proptables.c src/drawlog.c src/character.c
+
+all: $(BUILD)/assetcheck $(BUILD)/physcheck $(BUILD)/babymaker-test $(BUILD)/babymaker
+
+# The game, headless, for lockstep runs against the reference (tests/lockstep.sh).
+$(BUILD)/babymaker-test: src/testmain.c src/harness.c $(GAME_SRC) $(ASSET_SRC) $(FARSEER_SRC) src/*.h src/farseer/*.h | $(BUILD)
+	$(CC) $(CFLAGS) -o $@ src/testmain.c src/harness.c $(GAME_SRC) $(ASSET_SRC) $(FARSEER_SRC) -lm
+
+# The program: SDL3 (built from third_party into third_party/native, shipped beside it in lib/) and
+# Vulkan. Shaders compile to SPIR-V headers at build time. (Adapted from our other XNA port.)
+NATIVE := third_party/native
+SDL_LIB := $(NATIVE)/lib/libSDL3.so.0
+PROG_SRC := src/main.c src/harness.c src/vk.c src/input.c $(GAME_SRC) $(ASSET_SRC) $(FARSEER_SRC)
+SHADERS := $(BUILD)/shaders/sprite_vert.h $(BUILD)/shaders/sprite_frag.h
+
+$(SDL_LIB):
+	tools/build-sdl3.sh
+
+$(BUILD)/shaders/%_vert.h: src/shaders/%.vert | $(BUILD)
+	mkdir -p $(BUILD)/shaders
+	glslangValidator -V --vn $*_vert_spv -o $@ $<
+
+$(BUILD)/shaders/%_frag.h: src/shaders/%.frag | $(BUILD)
+	mkdir -p $(BUILD)/shaders
+	glslangValidator -V --vn $*_frag_spv -o $@ $<
+
+$(BUILD)/babymaker: $(PROG_SRC) src/*.h src/farseer/*.h $(SHADERS) $(SDL_LIB) | $(BUILD)
+	mkdir -p $(BUILD)/lib
+	cp -a $(NATIVE)/lib/libSDL3.so* $(BUILD)/lib/
+	$(CC) $(CFLAGS) -I$(NATIVE)/include -I$(BUILD)/shaders -o $@ $(PROG_SRC) \
+		-L$(NATIVE)/lib -lSDL3 -Wl,-rpath,'$$ORIGIN/lib' -lvulkan -lm
+
+$(BUILD)/physcheck: tools/physcheck.c $(FARSEER_SRC) src/farseer/*.h src/xmath.h | $(BUILD)
+	$(CC) $(CFLAGS) -o $@ tools/physcheck.c $(FARSEER_SRC) -lm
+
+$(BUILD)/assetcheck: tools/assetcheck.c $(ASSET_SRC) src/*.h | $(BUILD)
+	$(CC) $(CFLAGS) -o $@ tools/assetcheck.c $(ASSET_SRC)
+
+$(BUILD)/proptables: tools/proptables.c src/proptables.c src/proptables.h | $(BUILD)
+	$(CC) $(CFLAGS) -o $@ tools/proptables.c src/proptables.c
+
+$(BUILD):
+	mkdir -p $@
+
+clean:
+	rm -rf $(BUILD)
+
+.PHONY: all clean

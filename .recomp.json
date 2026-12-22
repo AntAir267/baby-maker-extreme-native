@@ -1,0 +1,19 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Baby Maker Extreme",
+  "system": "Xbox 360",
+  "type": "port",
+  "original": {
+    "revision": "Xbox Live Indie Games, 2010 (LIVE package)",
+    "sha256": "5ff88530106820d3cf300ff97e2645ec45ab31108027b230e5fcc70680bcc94d"
+  },
+  "project": "Baby Maker Extreme, native",
+  "status": "in-progress",
+  "started": "2026-11-18",
+  "targets": ["Linux"],
+  "toolchain": "SDL3",
+  "approach": "The C# game's logic rewritten by hand as C with a native Vulkan renderer, checked frame by frame against the original program running on FNA; assets are read from the player's own copy",
+  "maintainers": [{ "name": "AntAir267", "link": "https://github.com/AntAir267" }],
+  "help": ["Playing it and reporting bugs"],
+  "notes": "Early alpha: the whole game plays, but there is no sound, nothing is saved, and the avatar in Avatar mode isn't drawn."
+}

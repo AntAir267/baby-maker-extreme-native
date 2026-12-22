@@ -1,0 +1,10 @@
+work/
+game
+build/
+*.xnb
+*.wma
+third_party/
+ref/obj/
+ref/bin/
+ref/lib/obj/
+ref/lib/bin/

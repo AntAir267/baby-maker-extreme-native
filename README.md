@@ -1,0 +1,73 @@
+# Baby Maker Extreme, native
+
+Baby Maker Extreme (Stegersaurus Games, Xbox Live Indie Games, 2010) running natively on Linux with SDL3 and Vulkan.
+Breathe, push, and launch the baby through a hospital for distance.
+
+The game was written in C# for XNA, so nothing here is emulated or machine-translated: its logic is rewritten as C and
+checked against the original program, frame by frame.
+
+**No game files are in this repository.** You need your own copy of the game; the port reads its pictures, fonts and
+prop shapes from it when it starts.
+
+## Where it stands: early alpha
+
+Works:
+- The whole game in Baby mode, title to score screen, with the pause menu, outfits and credits. On three scripted
+  routes (11,000 frames) every game value, random number and draw call is the same as the original program running on
+  FNA; sampled screenshots match it to within 3 of 255 colour levels.
+- Any controller, plugged in at any time, with rumble; and the keyboard.
+
+Not there yet:
+- **No sound or music.**
+- **Nothing is saved**: high scores and settings are forgotten when you quit.
+- Avatar mode starts, but the avatar isn't drawn.
+- No options menu for the port itself. Linux only (x86-64).
+
+It has been played by scripts far more than by people, so expect rough edges, and please report them.
+
+## What you need
+
+- Your own copy of Baby Maker Extreme: the package file as an Xbox 360 stores it (a `LIVE` file), or its unpacked
+  folder. The one this was made with is 19,824,640 bytes, sha256
+  `5ff88530106820d3cf300ff97e2645ec45ab31108027b230e5fcc70680bcc94d`.
+- gcc or clang, make, cmake, ninja, `glslangValidator`, and the Vulkan headers and loader. On Ubuntu:
+
+      sudo apt install build-essential cmake ninja-build glslang-tools libvulkan-dev
+
+  SDL3 is built from source and needs the usual development packages for your desktop; SDL's `docs/README-linux.md`
+  lists them.
+
+## Building
+
+1. Put [SDL3-3.4.18.tar.gz](https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.tar.gz) in
+   `third_party/`.
+2. `make`
+3. Put the package file in `~/.local/share/babymaker-native/package/`, or the unpacked folder at
+   `~/.local/share/babymaker-native/game`.
+4. `build/babymaker`, or `build/babymaker --game /path/to/your/copy`.
+
+## Controls
+
+| Xbox pad | Keyboard | |
+|---|---|---|
+| A | Enter or Space | choose; dive |
+| B | Backspace | back; push |
+| X | X | boost |
+| LT or LB, RT or RB | Z or Q, C or E | breathe |
+| Left stick, D-pad | arrows (WASD: stick) | move |
+| Start | P or Tab | pause |
+| Back | Esc | back |
+
+F11 or Alt+Enter switches full screen. `--windowed`, `--fullscreen` and `--novsync` do what they say.
+
+## How it is checked
+
+`ref/` builds the original program, decompiled on your own machine from your own copy, on
+[FNA](https://github.com/FNA-XNA/FNA). `tests/lockstep.sh` plays a scripted route through both and compares every
+frame; `tests/pixels.sh` compares screenshots. [DESIGN.md](DESIGN.md) explains the game, the port and the checks.
+
+## Licence
+
+This project's own code is in the public domain ([LICENSE](LICENSE)), except `src/farseer/` and `src/xmath.h`, which are
+under the Microsoft Public License. That covers the code written here, not the game, which belongs to its author. See
+[CREDITS.md](CREDITS.md).

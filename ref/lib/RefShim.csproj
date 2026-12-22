@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Reference build only: stand-ins for XNA 3.1 Xbox APIs FNA doesn't have, plus shared harness state. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>RefShim</AssemblyName>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <OutputPath>$(MSBuildThisFileDirectory)../../work/ref-build/bin/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../shim/*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../third_party/FNA/FNA.Core.csproj" />
+  </ItemGroup>
+</Project>

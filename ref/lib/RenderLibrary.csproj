@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Reference build only: the player's own RenderLibrary assembly, decompiled and patched (work/ref-src/RenderLibrary). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>RenderLibrary</AssemblyName>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>$(NoWarn);CS0162;CS0168;CS0169;CS0414;CS0649;CS8981;CS0108;CS0618;CS0219</NoWarn>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <OutputPath>$(MSBuildThisFileDirectory)../../work/ref-build/bin/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../work/ref-src/RenderLibrary/**/*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../third_party/FNA/FNA.Core.csproj" />
+    <ProjectReference Include="CharImportData.csproj" />
+    <ProjectReference Include="RefShim.csproj" />
+  </ItemGroup>
+</Project>

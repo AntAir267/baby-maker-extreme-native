@@ -1,0 +1,25 @@
+# State printed on each dump line (reference: ref/RefMain.cs StateLine; the C port prints the same).
+# GameScreen is always the bottom of the screen stack.
+BabyMaker.Game1.m_stkScreens[0].m_state
+BabyMaker.Game1.m_stkScreens[0].m_iStartTimer
+BabyMaker.Game1.m_stkScreens[0].startSim
+BabyMaker.Game1.m_stkScreens[0].m_Contractions.m_fTimePassed
+BabyMaker.Game1.m_stkScreens[0].m_Contractions.m_iDir
+BabyMaker.Game1.m_stkScreens[0].m_Pushes.m_fPow
+BabyMaker.Game1.m_stkScreens[0].m_Pushes.m_fTime
+BabyMaker.Game1.m_stkScreens[0].m_Pushes.m_iPushPrequel
+BabyMaker.Game1.m_stkScreens[0].m_scene.m_baby.m_sex
+BabyMaker.Game1.m_stkScreens[0].m_scene.m_baby.m_bAvatar
+BabyMaker.Game1.m_stkScreens[0].m_scene.m_baby.m_bBabyLaunched
+BabyMaker.Game1.m_stkScreens[0].m_scene.m_baby.m_bBabyStopped
+BabyMaker.Game1.m_stkScreens[0].m_scene.m_baby.m_bCanLeap
+BabyMaker.Game1.m_stkScreens[0].m_scene.m_baby.m_bCanDive
+BabyMaker.Game1.m_stkScreens[0].m_scene.m_baby.m_iLeapTimer
+BabyMaker.Game1.m_stkScreens[0].m_scene.m_baby.m_iDiveTimer
+BabyMaker.Game1.m_stkScreens[0].m_scene.m_baby.m_iLastScore
+BabyMaker.Game1.m_stkScreens[0].m_scene.m_baby.DistanceTravelled
+BabyMaker.Game1.m_stkScreens[0].m_scene.m_baby.m_objs[0].Position
+BabyMaker.Game1.m_stkScreens[0].m_scene.m_baby.m_objs[0].m_body.LinearVelocity
+BabyMaker.Game1.m_stkScreens[0].m_scene.m_roomManager.m_iRoomsCreated
+BabyMaker.Game1.m_stkScreens[0].m_scene.m_roomManager.m_lastRoomType
+BabyMaker.Game1.m_iTimePlayed
