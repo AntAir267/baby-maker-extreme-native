@@ -180,6 +180,23 @@ The essentials:
 - tests/avatar.sh: stand-in, female, hidden, a made-up .glb and five files that must be refused (the
   program says why and uses the stand-in). No real 360sona export has been tried in this port.
 
+## Controllers (src/input.c) [verified 2026-12-22 unless marked]
+- Every controller and the keyboard together are player one: buttons held on any, each stick and trigger from
+  the one pushing it furthest, rumble on all.
+- Sticks and triggers go to the game as they are: ControlManager asks for GamePadDeadZone.None (0) and has its
+  own thresholds, a quarter to hold and half way to press. (Until 2026-12-22 the port cut a dead zone out
+  first, so a menu step took 62% of the stick's travel.) Triggers count as buttons past 30/255, FNA's value.
+- Player one counts as disconnected, which pauses the game, when the controller last used is unplugged,
+  even with others there (a handheld's own always is). Plugging one in, or using another or a key, ends it.
+- A device SDL has no layout for is named in the log; gamecontrollerdb.txt in the data folder adds layouts.
+- tests/pads.sh: input.c against SDL's virtual controllers (6,083 checks), then the pause, avatar and smoke
+  routes played on one plugged in late beside a silent one: the same frames and draw calls as the routes
+  handed straight to the game. tests/pads-live.sh: an Xbox 360 pad, a DualSense and a Switch Pro Controller
+  made through /dev/uinput, so SDL finds them as it finds real ones: plug-in, every control, rumble (197
+  checks). Every running program sees those presses: only for a PC nobody is using.
+- Not checked: a controller in somebody's hands, Bluetooth, and SDL's own drivers for PlayStation and
+  Switch pads (hidraw), which it prefers to Linux's when it may open the device.
+
 ## Options screen (src/options.c, src/settings.c) [verified 2026-12-22 unless marked]
 - The port's own, opened with Y where the game doesn't use it: the title, "Choose one" and the pause
   menu's list (game_options_ready). Drawn like the pause menu, over a darkened copy of the last frame
@@ -195,7 +212,7 @@ The essentials:
   damaged and unwritable settings files. In a real window (a nested headless Wayland desktop) the
   display row switches between 1280x720 and the full 1920x1080 and the choice holds at the next start; no Vulkan
   validation errors.
-- Not checked: rumble on a real pad, and VSync's effect on a real monitor.
+- Not checked: how rumble feels on a real pad, and VSync's effect on a real monitor.
 
 ## Save file (src/save.c) [verified 2026-12-21]
 - The original's SaveData.sav: Game1.optionSet as XmlSerializer writes it, in the user's folder

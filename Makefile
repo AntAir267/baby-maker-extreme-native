@@ -28,7 +28,7 @@ NATIVE := third_party/native
 SDL_LIB := $(NATIVE)/lib/libSDL3.so.0
 # The avatar's figure: AntBox 360's antavatar, copied as it is (CREDITS.md), so built without our warnings.
 AVATAR_LIB := $(BUILD)/libantavatar.a
-PROG_SRC := src/main.c src/harness.c src/vk.c src/options.c src/settings.c src/input.c src/sound.c src/out.c $(GAME_SRC) $(ASSET_SRC) $(FARSEER_SRC)
+PROG_SRC := src/main.c src/harness.c src/vk.c src/options.c src/settings.c src/padtest.c src/input.c src/sound.c src/out.c $(GAME_SRC) $(ASSET_SRC) $(FARSEER_SRC)
 SHADERS := $(BUILD)/shaders/sprite_vert.h $(BUILD)/shaders/sprite_frag.h $(BUILD)/shaders/avatar_vert.h $(BUILD)/shaders/avatar_frag.h
 
 $(SDL_LIB):
@@ -62,6 +62,16 @@ $(BUILD)/assetcheck: tools/assetcheck.c $(ASSET_SRC) src/*.h | $(BUILD)
 
 $(BUILD)/soundcheck: tools/soundcheck.c src/sound.c src/assets.c $(ASSET_SRC) src/*.h | $(BUILD)
 	$(CC) $(CFLAGS) $(FFMPEG_CFLAGS) -o $@ tools/soundcheck.c src/sound.c src/assets.c $(ASSET_SRC) $(FFMPEG_LIBS) -lm
+
+$(BUILD)/padcheck: tools/padcheck.c src/padtest.c src/input.c src/*.h $(SDL_LIB) | $(BUILD)
+	mkdir -p $(BUILD)/lib
+	cp -a $(NATIVE)/lib/libSDL3.so* $(BUILD)/lib/
+	$(CC) $(CFLAGS) -Isrc -I$(NATIVE)/include -o $@ tools/padcheck.c src/padtest.c src/input.c -L$(NATIVE)/lib -lSDL3 -Wl,-rpath,'$$ORIGIN/lib' -lm
+
+$(BUILD)/padlive: tools/padlive.c src/input.c src/*.h $(SDL_LIB) | $(BUILD)
+	mkdir -p $(BUILD)/lib
+	cp -a $(NATIVE)/lib/libSDL3.so* $(BUILD)/lib/
+	$(CC) $(CFLAGS) -Isrc -I$(NATIVE)/include -o $@ tools/padlive.c src/input.c -L$(NATIVE)/lib -lSDL3 -Wl,-rpath,'$$ORIGIN/lib' -lm
 
 $(BUILD)/proptables: tools/proptables.c src/proptables.c src/proptables.h | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ tools/proptables.c src/proptables.c

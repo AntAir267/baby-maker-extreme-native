@@ -21,7 +21,10 @@ Works:
 - Avatar mode, with a plain stand-in figure, or your own avatar: export it from 360sona as a `.glb` with "Numbered" bones
   and put it at `~/.local/share/babymaker-native/avatar.glb`. The options screen's body type changes the stand-in,
   and the baby's sex with it. No Microsoft avatar files are included.
-- Any controller, plugged in at any time, with rumble; and the keyboard.
+- Any controller, plugged in at any time, with rumble, several at once if you like; and the keyboard. Buttons go by
+  where they sit, as on an Xbox pad: A is the bottom one, whatever is printed on it. Unplugging the controller you are using
+  pauses the game. If yours isn't recognised, put a
+  [gamecontrollerdb.txt](https://github.com/mdqinc/SDL_GameControllerDB) in `~/.local/share/babymaker-native/`.
 - An options screen of the port's own: press Y on the title, at "Choose one" or on the pause menu. Full screen, VSync,
   rumble, which avatar to use and its body type; kept in `~/.config/babymaker-native/settings.ini`. (Music and effects
   volume are in the game's own pause menu.)
@@ -80,7 +83,7 @@ the options say.
 `ref/` builds the original program, decompiled on your own machine from your own copy, on
 [FNA](https://github.com/FNA-XNA/FNA). `tests/lockstep.sh` plays a scripted route through both and compares every
 frame; `tests/pixels.sh` compares screenshots; `tests/sound.sh` checks the sound, `tests/save.sh` the save file,
-and `tests/options.sh` that the options screen leaves the game itself alone. [DESIGN.md](DESIGN.md) explains the game, the port and the checks.
+`tests/options.sh` that the options screen leaves the game itself alone, and `tests/pads.sh` the controllers. [DESIGN.md](DESIGN.md) explains the game, the port and the checks.
 
 ## Licence
 

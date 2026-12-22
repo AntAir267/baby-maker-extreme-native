@@ -40,7 +40,10 @@ static int direction(const PadState *p)   // 1 up, 2 down, 3 left, 4 right; the 
 	return 0;
 }
 
-static bool centred(const PadState *p) { return p->left.X == 0.0f && p->left.Y == 0.0f && p->right.X == 0.0f && p->right.Y == 0.0f && p->lt == 0.0f && p->rt == 0.0f; }
+static bool centred(const PadState *p)   // or drifting less than the game notices
+{
+	return fabsf(p->left.X) < 0.25f && fabsf(p->left.Y) < 0.25f && !(p->buttons & (BTN_LT | BTN_RT));
+}
 
 PadState options_update(PadState p, bool *waits)
 {

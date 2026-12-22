@@ -1,13 +1,14 @@
 // babymaker: Baby Maker Extreme, native (Linux, Vulkan).
 //   babymaker [--game PATH] [--windowed|--fullscreen] [--novsync]
 //   babymaker --test [--game PATH] [--route FILE] [--frames N] [--seed N] [--shot FRAME FILE]...
-//             [--options] [--settings FILE] [--dump FILE] [--drawlog FILE] [--avatar male|female] [--avatar-file FILE] [--hide-avatar] [--window] [--wav FILE] [--save FILE]
+//             [--pads] [--options] [--settings FILE] [--dump FILE] [--drawlog FILE] [--avatar male|female] [--avatar-file FILE] [--hide-avatar] [--window] [--wav FILE] [--save FILE]
 // PATH is the player's copy: the Xbox package file (LIVE) or a folder with its unpacked files.
 // Without --game it looks in $BABYMAKER_GAME, then ~/.local/share/babymaker-native/game, then
 // .../package/<the package file>.
 // --test runs a scripted route (tests/routes/) through the real renderer, headless unless --window,
 // with the same dump and draw log as babymaker-test, and screenshots for tests/pixels.sh. Test runs are
-// silent; --wav writes what would be heard (48 kHz stereo float, 800 samples an update).
+// silent; --pads plays the route on a made-up controller plugged in late beside a silent one, through
+// input.c, instead of handing it to the game; --wav writes what would be heard (48 kHz stereo float, 800 samples an update).
 // The save file is ~/.local/share/babymaker-native/save/SaveData.sav; test runs use --save FILE or none.
 // The avatar in Avatar mode is the player's own (--avatar-file FILE, else ~/.local/share/babymaker-native/
 // avatar.glb, a 360sona export) or our stand-in; --avatar sets its body type, --hide-avatar leaves it out.
@@ -31,12 +32,14 @@
 #include "input.h"
 #include "options.h"
 #include "out.h"
+#include "padtest.h"
 #include "settings.h"
 #include "vk.h"
 
 static bool test;
 static SDL_Window *win;
 static Settings cfg = SETTINGS_DEFAULT, saved = SETTINGS_DEFAULT;   // in use now, with the command line's; in the file
+static bool pads_test;
 static bool port_ui = true;   // the options screen (test runs: only with --options)
 static PadState pad;          // player one's controller this update, as the game may see it
 
@@ -53,7 +56,7 @@ static void die(const char *fmt, ...)
 }
 
 // ------------------------------------------------------------- platform: the harness or the real thing
-PadState plat_pad(int player) { return !port_ui ? harness_pad(player) : player == 0 ? pad : (PadState){ 0 }; }
+PadState plat_pad(int player) { return !port_ui && !pads_test ? harness_pad(player) : player == 0 ? pad : (PadState){ 0 }; }
 bool plat_pad_has_vibration(int player) { return test ? harness_pad_has_vibration(player) : player == 0 && input_has_vibration(); }
 void plat_set_vibration(int player, float l, float r)
 {
@@ -344,6 +347,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--wav") && v) { wav_path = v; i++; test = true; }
 		else if (!strcmp(a, "--avatar") && v) { body = !strcmp(v, "female"); i++; }
 		else if (!strcmp(a, "--avatar-file") && v) { avatar_file = v; i++; }
+		else if (!strcmp(a, "--pads")) pads_test = test = true;
 		else if (!strcmp(a, "--options")) options_test = true;
 		else if (!strcmp(a, "--settings") && v) { settings_file = v; i++; }
 		else if (!strcmp(a, "--hide-avatar")) hide_avatar = true;
@@ -365,7 +369,13 @@ int main(int argc, char **argv)
 	bool live = !test || window_test;
 	SDL_SetHint(SDL_HINT_APP_ID, "babymaker-native");
 	SDL_SetHint(SDL_HINT_APP_NAME, "Baby Maker Extreme");
-	if (!SDL_Init(live ? SDL_INIT_VIDEO | SDL_INIT_GAMEPAD : SDL_INIT_EVENTS)) die("SDL: %s", SDL_GetError());
+	if (!SDL_Init((live ? SDL_INIT_VIDEO : SDL_INIT_EVENTS) | (!test || pads_test ? SDL_INIT_GAMEPAD : 0))) die("SDL: %s", SDL_GetError());
+	if (!test) {
+		static char mappings[1024];
+		struct stat st;
+		data_path(mappings, sizeof mappings, "/gamecontrollerdb.txt");
+		input_init(stat(mappings, &st) ? NULL : mappings);
+	}
 	if (!test) out_open_device();   // no device: the game plays on, silent
 	else if (wav_path && !out_open_wav(wav_path)) die("can't write %s", wav_path);
 	if (live) {
@@ -405,6 +415,8 @@ int main(int argc, char **argv)
 	uint8_t *shot = nshots ? malloc((size_t)VK_GAME_W * VK_GAME_H * 4) : NULL;
 	bool quit = false;
 	for (int f = 0; !quit; f++) {
+		if (test) harness_frame(f);
+		if (pads_test) padtest_route(f, harness_pad(0));
 		SDL_Event e;
 		while (SDL_PollEvent(&e)) {
 			if (e.type == SDL_EVENT_QUIT) quit = true;
@@ -422,9 +434,9 @@ int main(int argc, char **argv)
 			}
 			input_event(&e);
 		}
-		if (test) harness_frame(f);
 		bool waits = false;   // the options screen is up: the game stands still
-		if (port_ui) pad = options_update(test ? harness_pad(0) : input_pad(), &waits);
+		if (port_ui || pads_test) pad = test && !pads_test ? harness_pad(0) : input_pad();
+		if (port_ui) pad = options_update(pad, &waits);
 		if (!waits) {
 			game_update(16);   // XNA's fixed step: ElapsedGameTime.Milliseconds of 1/60 s
 			mp_tick();
