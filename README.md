@@ -19,12 +19,15 @@ Works:
 - High scores and volume settings are saved, in `~/.local/share/babymaker-native/save/SaveData.sav`. It is the original's
   own save format.
 - Avatar mode, with a plain stand-in figure, or your own avatar: export it from 360sona as a `.glb` with "Numbered" bones
-  and put it at `~/.local/share/babymaker-native/avatar.glb`. `--avatar female` changes the stand-in, and the baby's sex
-  with it. No Microsoft avatar files are included.
+  and put it at `~/.local/share/babymaker-native/avatar.glb`. The options screen's body type changes the stand-in,
+  and the baby's sex with it. No Microsoft avatar files are included.
 - Any controller, plugged in at any time, with rumble; and the keyboard.
+- An options screen of the port's own: press Y on the title, at "Choose one" or on the pause menu. Full screen, VSync,
+  rumble, which avatar to use and its body type; kept in `~/.config/babymaker-native/settings.ini`. (Music and effects
+  volume are in the game's own pause menu.)
 
 Not there yet:
-- No options menu for the port itself. Linux only (x86-64).
+- Linux only (x86-64).
 
 It has been played by scripts far more than by people, so expect rough edges, and please report them.
 
@@ -65,16 +68,19 @@ It has been played by scripts far more than by people, so expect rough edges, an
 | X | X | boost |
 | LT or LB, RT or RB | Z or Q, C or E | breathe |
 | Left stick, D-pad | arrows (WASD: stick) | move |
+| Y | Y | the port's options (on the title, at "Choose one", paused); restart (score screen) |
 | Start | P or Tab | pause |
 | Back | Esc | back |
 
-F11 or Alt+Enter switches full screen. `--windowed`, `--fullscreen` and `--novsync` do what they say.
+F11 or Alt+Enter switches full screen. `--windowed`, `--fullscreen`, `--novsync` and `--avatar male|female` hold for one run, whatever
+the options say.
 
 ## How it is checked
 
 `ref/` builds the original program, decompiled on your own machine from your own copy, on
 [FNA](https://github.com/FNA-XNA/FNA). `tests/lockstep.sh` plays a scripted route through both and compares every
-frame; `tests/pixels.sh` compares screenshots; `tests/sound.sh` checks the sound and `tests/save.sh` the save file. [DESIGN.md](DESIGN.md) explains the game, the port and the checks.
+frame; `tests/pixels.sh` compares screenshots; `tests/sound.sh` checks the sound, `tests/save.sh` the save file,
+and `tests/options.sh` that the options screen leaves the game itself alone. [DESIGN.md](DESIGN.md) explains the game, the port and the checks.
 
 ## Licence
 

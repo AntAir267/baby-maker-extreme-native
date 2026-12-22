@@ -701,6 +701,12 @@ static void pause_handle_input(Screen *s, const TimeTracker *t)
 	}
 }
 
+bool pause_screen_on_list(const Screen *s)
+{
+	const PauseScreen *ps = (const PauseScreen *)s;
+	return s->update == pause_update && !ps->m_bTips && !ps->m_bChangeOutfit && !ps->m_bOtherGames && !ps->m_bReset;
+}
+
 void pause_screen_new(Player *p)   // new PauseScreen(player)
 {
 	PauseScreen *ps = scr_alloc(sizeof *ps);

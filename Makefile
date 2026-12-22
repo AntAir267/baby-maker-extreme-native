@@ -28,7 +28,7 @@ NATIVE := third_party/native
 SDL_LIB := $(NATIVE)/lib/libSDL3.so.0
 # The avatar's figure: AntBox 360's antavatar, copied as it is (CREDITS.md), so built without our warnings.
 AVATAR_LIB := $(BUILD)/libantavatar.a
-PROG_SRC := src/main.c src/harness.c src/vk.c src/input.c src/sound.c src/out.c $(GAME_SRC) $(ASSET_SRC) $(FARSEER_SRC)
+PROG_SRC := src/main.c src/harness.c src/vk.c src/options.c src/settings.c src/input.c src/sound.c src/out.c $(GAME_SRC) $(ASSET_SRC) $(FARSEER_SRC)
 SHADERS := $(BUILD)/shaders/sprite_vert.h $(BUILD)/shaders/sprite_frag.h $(BUILD)/shaders/avatar_vert.h $(BUILD)/shaders/avatar_frag.h
 
 $(SDL_LIB):

@@ -628,6 +628,24 @@ static void loading_new(PropPool *pool)
 	l->m_fTimer = 0.0f;
 }
 
+// ------------------------------------------------------------------- for the port's options screen
+bool game_options_ready(void)
+{
+	const Screen *top = game_peek_screen();
+	if (pause_screen_on_list(top)) return true;
+	const GameScreen *g = (const GameScreen *)top;
+	if (top != m_stkScreens[0] || g->m_state != LOGO_DRAW || !g->m_logo || !th_is_out(g->m_transition)) return false;
+	const LogoScreenHelper *l = g->m_logo;
+	return l->m_iCompleteTimer <= 2500 ? cm_active_menu_index < 0 : !l->m_bIsComplete;
+}
+
+void game_avatar_changed(void)
+{
+	if (!m_avatar) return;
+	m_avatar->male = game_avatar_male;
+	m_avatar->height = game_avatar_height;
+}
+
 // ------------------------------------------------------------------- Game1 lifecycle
 static int scr_w = 1280, scr_h = 720;
 

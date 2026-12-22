@@ -1,7 +1,7 @@
 // babymaker: Baby Maker Extreme, native (Linux, Vulkan).
 //   babymaker [--game PATH] [--windowed|--fullscreen] [--novsync]
 //   babymaker --test [--game PATH] [--route FILE] [--frames N] [--seed N] [--shot FRAME FILE]...
-//             [--dump FILE] [--drawlog FILE] [--avatar male|female] [--avatar-file FILE] [--hide-avatar] [--window] [--wav FILE] [--save FILE]
+//             [--options] [--settings FILE] [--dump FILE] [--drawlog FILE] [--avatar male|female] [--avatar-file FILE] [--hide-avatar] [--window] [--wav FILE] [--save FILE]
 // PATH is the player's copy: the Xbox package file (LIVE) or a folder with its unpacked files.
 // Without --game it looks in $BABYMAKER_GAME, then ~/.local/share/babymaker-native/game, then
 // .../package/<the package file>.
@@ -11,7 +11,8 @@
 // The save file is ~/.local/share/babymaker-native/save/SaveData.sav; test runs use --save FILE or none.
 // The avatar in Avatar mode is the player's own (--avatar-file FILE, else ~/.local/share/babymaker-native/
 // avatar.glb, a 360sona export) or our stand-in; --avatar sets its body type, --hide-avatar leaves it out.
-// Not here yet: the options menu.
+// The options screen (options.h) saves to ~/.config/babymaker-native/settings.ini; what the command line says
+// holds for that run only. Test runs have the screen only with --options, and settings only with --settings FILE.
 #include <SDL3/SDL.h>
 #include <dirent.h>
 #include <errno.h>
@@ -28,12 +29,16 @@
 #include "game1.h"
 #include "harness.h"
 #include "input.h"
+#include "options.h"
 #include "out.h"
+#include "settings.h"
 #include "vk.h"
 
 static bool test;
 static SDL_Window *win;
-static struct { bool fullscreen, vsync; } cfg = { false, true };
+static Settings cfg = SETTINGS_DEFAULT, saved = SETTINGS_DEFAULT;   // in use now, with the command line's; in the file
+static bool port_ui = true;   // the options screen (test runs: only with --options)
+static PadState pad;          // player one's controller this update, as the game may see it
 
 static void die(const char *fmt, ...)
 {
@@ -48,12 +53,12 @@ static void die(const char *fmt, ...)
 }
 
 // ------------------------------------------------------------- platform: the harness or the real thing
-PadState plat_pad(int player) { return test ? harness_pad(player) : player == 0 ? input_pad() : (PadState){ 0 }; }
+PadState plat_pad(int player) { return !port_ui ? harness_pad(player) : player == 0 ? pad : (PadState){ 0 }; }
 bool plat_pad_has_vibration(int player) { return test ? harness_pad_has_vibration(player) : player == 0 && input_has_vibration(); }
 void plat_set_vibration(int player, float l, float r)
 {
 	if (test) harness_rumble(player, l, r);
-	else if (player == 0) input_rumble(l, r);
+	else if (player == 0) input_rumble(cfg.rumble ? l : 0.0f, cfg.rumble ? r : 0.0f);
 }
 void plat_event(const char *fmt, ...)
 {
@@ -85,12 +90,14 @@ void plat_sb_avatar(const AvatarHandler *a) { drawlog_avatar(a); vk_avatar(a); }
 // ---------------------------------------------------------------------------------- the user's folder
 static const char *home(void) { const char *h = getenv("HOME"); return h ? h : "."; }
 
-static void data_path(char *out, size_t n, const char *rest)
+static void user_path(char *out, size_t n, const char *xdg, const char *folder, const char *rest)
 {
-	const char *x = getenv("XDG_DATA_HOME");
+	const char *x = getenv(xdg);
 	if (x && *x) snprintf(out, n, "%s/babymaker-native%s", x, rest);
-	else snprintf(out, n, "%s/.local/share/babymaker-native%s", home(), rest);
+	else snprintf(out, n, "%s/%s/babymaker-native%s", home(), folder, rest);
 }
+
+static void data_path(char *out, size_t n, const char *rest) { user_path(out, n, "XDG_DATA_HOME", ".local/share", rest); }
 
 // -------------------------------------------------------------------------------------- the save file
 static const char *save_file;   // --save; NULL in a test run: no save
@@ -154,26 +161,108 @@ static const char *find_game(const char *arg)
 }
 
 // ---------------------------------------------------------------------------------------- the avatar
-static ab_avatar *load_avatar(const char *file)   // --avatar-file; the user's folder is not looked at in test runs
+static const char *avatar_file;   // --avatar-file
+static bool hide_avatar, own_loaded;
+static ab_avatar *avatar;
+static char avatar_why[1200];     // why the player's own can't be used; "" when there is none to use
+
+static const char *own_avatar_path(void)   // the user's folder is not looked at in test runs
 {
 	static char path[1024];
+	if (avatar_file || test) return avatar_file;
+	data_path(path, sizeof path, "/avatar.glb");
 	struct stat st;
-	if (!file && !test) {
-		data_path(path, sizeof path, "/avatar.glb");
-		if (!stat(path, &st)) file = path;
-	}
+	return stat(path, &st) ? NULL : path;
+}
+
+static void load_avatar(void)   // as cfg says: the player's own, or the stand-in (also when that fails)
+{
+	ab_avatar *old = avatar, *a = NULL;
+	const char *file = cfg.own_avatar && !hide_avatar ? own_avatar_path() : NULL;
+	avatar_why[0] = 0;
+	game_avatar_height = 1.7f;
 	if (file) {
 		const char *why = "";
-		ab_avatar *a = ab_avatar_create_from_glb(file, NULL, &why);
-		if (a && ab_avatar_height(a) > 0.01f) { SDL_Log("avatar: %s", file); game_avatar_height = ab_avatar_height(a); return a; }
-		if (a) { ab_avatar_destroy(a); why = "it has no height"; }
-		char msg[1400];
-		snprintf(msg, sizeof msg, "Your avatar can't be used: %s.\n%s\n\nThe stand-in figure will take its place.", why, file);
-		SDL_Log("%s", msg);
-		if (!test) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Baby Maker Extreme", msg, win);
+		a = ab_avatar_create_from_glb(file, NULL, &why);
+		if (a && !(ab_avatar_height(a) > 0.01f)) { ab_avatar_destroy(a); a = NULL; why = "it has no height"; }
+		if (a) { SDL_Log("avatar: %s", file); game_avatar_height = ab_avatar_height(a); }
+		else { snprintf(avatar_why, sizeof avatar_why, "%s", why); SDL_Log("Your avatar can't be used: %s.\n%s", why, file); }
 	}
-	return ab_avatar_create_standin(&(ab_avatar_desc){ game_avatar_male ? AB_BODY_MALE : AB_BODY_FEMALE, game_avatar_height });
+	own_loaded = a != NULL;
+	if (!a && !hide_avatar) a = ab_avatar_create_standin(&(ab_avatar_desc){ game_avatar_male ? AB_BODY_MALE : AB_BODY_FEMALE, game_avatar_height });
+	// The game keeps AvatarRenderer's default light, whose values aren't documented; this one shines from
+	// the upper left on the game's side of the figure (its camera looks along +Z).
+	if (a) ab_avatar_set_light(a, (float[]){ 0.5f, 0.5f, 0.5f }, (float[]){ -0.4f, -0.6f, 0.7f }, (float[]){ 0.6f, 0.6f, 0.6f });
+	if (vk_avatar_load(a)) die("graphics: no memory for the avatar");
+	avatar = a;
+	ab_avatar_destroy(old);
+	game_avatar_changed();
 }
+
+// -------------------------------------------------------------------------------------- the settings
+static const char *settings_file;   // --settings
+
+static const char *settings_path(void)
+{
+	static char path[1024];
+	if (settings_file || test) return settings_file;
+	user_path(path, sizeof path, "XDG_CONFIG_HOME", ".config", "/settings.ini");
+	return path;
+}
+
+static bool save_settings(void)
+{
+	const char *p = settings_path();
+	if (!p) return true;
+	char dir[1024];
+	snprintf(dir, sizeof dir, "%s", p);
+	char *slash = strrchr(dir, '/');
+	if (slash && slash != dir) { *slash = 0; SDL_CreateDirectory(dir); }
+	if (settings_write(p, &saved)) return true;
+	SDL_Log("can't save the settings to %s: %s", p, strerror(errno));
+	return false;
+}
+
+static const char *option_changed(int row)
+{
+	static char note[200];
+	note[0] = 0;
+	switch (row) {
+	case OPT_DISPLAY:
+		if (win) SDL_SetWindowFullscreen(win, cfg.fullscreen);
+		saved.fullscreen = cfg.fullscreen;
+		break;
+	case OPT_VSYNC: vk_set_vsync(cfg.vsync); saved.vsync = cfg.vsync; break;
+	case OPT_RUMBLE:
+		saved.rumble = cfg.rumble;
+		if (!test) input_rumble(cfg.rumble ? 0.5f : 0.0f, cfg.rumble ? 0.5f : 0.0f);   // a taste of it
+		break;
+	case OPT_AVATAR:
+		load_avatar();
+		if (cfg.own_avatar && !own_loaded) {   // the setting stays: a file put there later is used
+			if (avatar_why[0]) snprintf(note, sizeof note, "Your avatar can't be used:\n%.60s", avatar_why);
+			else snprintf(note, sizeof note, "%s", getenv("XDG_DATA_HOME") ? "To use your own, put avatar.glb in\nthe port's data folder (see README)."
+				: "To use your own, put it at\n~/.local/share/babymaker-native/\navatar.glb");
+		}
+		saved.own_avatar = cfg.own_avatar;
+		break;
+	case OPT_BODY:
+		game_avatar_male = !cfg.female;
+		saved.female = cfg.female;
+		load_avatar();
+		break;
+	}
+	if (!save_settings()) snprintf(note, sizeof note, "This works now, but it could\nnot be saved for next time.");
+	return note[0] ? note : NULL;
+}
+
+static void options_opened(bool open)
+{
+	if (open && !test) input_rumble(0.0f, 0.0f);
+	if (mp_state() == MEDIA_PLAYING) plat_song_pause(open);   // the game's clock for the song stands still too
+}
+
+static const OptionsHost options_host = { &cfg, &own_loaded, option_changed, options_opened };
 
 // ------------------------------------------------------------------ RGBA -> PNG (stored deflate)
 static uint32_t crc32b(uint32_t c, const uint8_t *d, size_t n)
@@ -232,18 +321,19 @@ static void write_png(const char *path, const uint8_t *rgba, int w, int h)
 // ------------------------------------------------------------------------------------------ main
 int main(int argc, char **argv)
 {
-	const char *game_arg = NULL, *route = NULL, *dump_path = NULL, *draws_path = NULL, *wav_path = NULL, *avatar_file = NULL;
+	const char *game_arg = NULL, *route = NULL, *dump_path = NULL, *draws_path = NULL, *wav_path = NULL;
 	int frames = 0, seed = 1;
-	bool window_test = false, hide_avatar = false;
+	bool window_test = false, options_test = false, novsync = false;
+	int fullscreen = -1, body = -1;
 	struct { int frame; const char *file; } shots[64];
 	int nshots = 0;
 	for (int i = 1; i < argc; i++) {
 		const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
 		if (!strcmp(a, "--test")) test = true;
 		else if (!strcmp(a, "--game") && v) { game_arg = v; i++; }
-		else if (!strcmp(a, "--windowed")) cfg.fullscreen = false;
-		else if (!strcmp(a, "--fullscreen")) cfg.fullscreen = true;
-		else if (!strcmp(a, "--novsync")) cfg.vsync = false;
+		else if (!strcmp(a, "--windowed")) fullscreen = 0;
+		else if (!strcmp(a, "--fullscreen")) fullscreen = 1;
+		else if (!strcmp(a, "--novsync")) novsync = true;
 		else if (!strcmp(a, "--window")) window_test = true;
 		else if (!strcmp(a, "--route") && v) { route = v; i++; test = true; }
 		else if (!strcmp(a, "--frames") && v) { frames = atoi(v); i++; }
@@ -252,13 +342,23 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--drawlog") && v) { draws_path = v; i++; test = true; }
 		else if (!strcmp(a, "--save") && v) { save_file = v; i++; }
 		else if (!strcmp(a, "--wav") && v) { wav_path = v; i++; test = true; }
-		else if (!strcmp(a, "--avatar") && v) { game_avatar_male = strcmp(v, "female") != 0; i++; }
+		else if (!strcmp(a, "--avatar") && v) { body = !strcmp(v, "female"); i++; }
 		else if (!strcmp(a, "--avatar-file") && v) { avatar_file = v; i++; }
+		else if (!strcmp(a, "--options")) options_test = true;
+		else if (!strcmp(a, "--settings") && v) { settings_file = v; i++; }
 		else if (!strcmp(a, "--hide-avatar")) hide_avatar = true;
 		else if (!strcmp(a, "--shot") && i + 2 < argc && nshots < 64) { shots[nshots].frame = atoi(argv[i + 1]); shots[nshots].file = argv[i + 2]; nshots++; i += 2; test = true; }
 		else die("unknown argument %s", a);
 	}
 	if (test && !frames) frames = 600;
+	port_ui = !test || options_test;
+	if (settings_path()) settings_read(settings_path(), &saved);
+	cfg = saved;
+	if (fullscreen >= 0) cfg.fullscreen = fullscreen;
+	if (novsync) cfg.vsync = false;
+	if (body >= 0) cfg.female = body;
+	if (avatar_file) cfg.own_avatar = true;
+	game_avatar_male = !cfg.female;
 	const char *game = find_game(game_arg);
 	if (!game) die("Can't find the game. Put your copy (the Xbox package file or its unpacked folder) in "
 		"~/.local/share/babymaker-native, or start with --game PATH.");
@@ -277,11 +377,13 @@ int main(int argc, char **argv)
 	}
 	char err[256] = "";
 	if (vk_init(win, cfg.vsync, err, sizeof err)) die("graphics: %s", err);
-	ab_avatar *avatar = hide_avatar ? NULL : load_avatar(avatar_file);
-	// The game keeps AvatarRenderer's default light, whose values aren't documented; this one shines from
-	// the upper left on the game's side of the figure (its camera looks along +Z).
-	if (avatar) ab_avatar_set_light(avatar, (float[]){ 0.5f, 0.5f, 0.5f }, (float[]){ -0.4f, -0.6f, 0.7f }, (float[]){ 0.6f, 0.6f, 0.6f });
-	if (vk_avatar_load(avatar)) die("graphics: no memory for the avatar");
+	load_avatar();
+	if (avatar_why[0] && !test) {
+		char msg[1500];
+		snprintf(msg, sizeof msg, "Your avatar can't be used: %s.\n\nThe stand-in figure will take its place.", avatar_why);
+		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Baby Maker Extreme", msg, win);
+	}
+	options_init(&options_host);
 	if (!assets_open(game, err, sizeof err)) die("%s: %s", game, err);
 	size_t exe_size;
 	uint8_t *exe = assets_read("584E07D1/BabyMaker.exe", &exe_size);
@@ -306,25 +408,35 @@ int main(int argc, char **argv)
 		SDL_Event e;
 		while (SDL_PollEvent(&e)) {
 			if (e.type == SDL_EVENT_QUIT) quit = true;
-			else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) vk_window_resized();
+			else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
+				vk_window_resized();
+				if (test) SDL_Log("update %d: the window is %dx%d", f, (int)e.window.data1, (int)e.window.data2);
+			}
+			else if (e.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN) cfg.fullscreen = true;   // the desktop can do it too
+			else if (e.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) cfg.fullscreen = false;
 			else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && win &&
 				(e.key.key == SDLK_F11 || (e.key.key == SDLK_RETURN && (e.key.mod & SDL_KMOD_ALT)))) {
 				cfg.fullscreen = !cfg.fullscreen;
-				SDL_SetWindowFullscreen(win, cfg.fullscreen);
+				option_changed(OPT_DISPLAY);
 				continue;
 			}
 			input_event(&e);
 		}
 		if (test) harness_frame(f);
-		game_update(16);   // XNA's fixed step: ElapsedGameTime.Milliseconds of 1/60 s
-		mp_tick();
+		bool waits = false;   // the options screen is up: the game stands still
+		if (port_ui) pad = options_update(test ? harness_pad(0) : input_pad(), &waits);
+		if (!waits) {
+			game_update(16);   // XNA's fixed step: ElapsedGameTime.Milliseconds of 1/60 s
+			mp_tick();
+		}
 		out_update(snd_master_volume, mp_volume());
 		if (test && f + 1 == frames) break;
 		if (game_exit_called()) break;
-		if (test) harness_before_draw(f);
-		game_draw(16);
+		if (test && !waits) harness_before_draw(f);
+		if (!waits) game_draw(16);
+		if (port_ui) options_draw();
 		vk_frame_end();
-		if (test) harness_after_draw(f);
+		if (test && !waits) harness_after_draw(f);
 		for (int i = 0; i < nshots; i++)
 			if (shots[i].frame == f && !vk_read_frame(shot)) write_png(shots[i].file, shot, VK_GAME_W, VK_GAME_H);
 		if (test && !window_test) continue;

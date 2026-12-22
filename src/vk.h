@@ -18,6 +18,8 @@ int vk_init(SDL_Window *win, bool vsync, char *err, size_t errlen);   // win NUL
 void vk_shutdown(void);
 void vk_frame_end(void);                 // finish, scale to the window, present
 int vk_read_frame(uint8_t *rgba);        // last frame's 1280x720 RGBA (waits)
+void vk_snapshot(void);                  // keep a copy of the last frame...
+void vk_draw_snapshot(Color tint);       // ...and draw it over the whole screen
 void vk_window_resized(void);
 void vk_set_vsync(bool on);
 const char *vk_device_name(void);
@@ -31,6 +33,7 @@ void vk_sprite(const XnbTexture *t, Vector2 pos, const Rectangle *src, Color c, 
 	Vector2 scale, int effects);
 // The avatar's figure (kept by the caller, NULL for none), and AvatarRenderer.Draw with it: drawn over
 // what the frame has so far, depth-tested against itself only.
+// Between frames; may be called again with another.
 int vk_avatar_load(ab_avatar *a);
 void vk_avatar(const AvatarHandler *h);
 void vk_text(const XnbFont *f, const char *s, Vector2 pos, Color c, float rot, Vector2 origin, Vector2 scale,

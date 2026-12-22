@@ -83,7 +83,7 @@ static struct {
 	ab_avatar *avatar;
 	ab_vertex *avatar_cpu;
 	size_t avatar_max;   // vertices a draw needs
-	GpuTex **avatar_tex, *white;
+	GpuTex **avatar_tex, *white, *snap;
 	int avatar_ntex, avatar_draws;
 	int cur;
 	bool in_frame;
@@ -101,6 +101,18 @@ static void track(GpuTex *g)
 	l->tex = g;
 	l->next = V.all;
 	V.all = l;
+}
+
+static void gpu_tex_free(GpuTex *g)   // the device must be idle
+{
+	if (!g) return;
+	for (GpuTexLink **l = &V.all; *l; l = &(*l)->next)
+		if ((*l)->tex == g) { GpuTexLink *n = (*l)->next; free(*l); *l = n; break; }
+	if (g->set) vkFreeDescriptorSets(V.dev, V.dpool, 1, &g->set);
+	vkDestroyImageView(V.dev, g->view, NULL);
+	vkDestroyImage(V.dev, g->image, NULL);
+	vkFreeMemory(V.dev, g->mem, NULL);
+	free(g);
 }
 
 #define CHECK(x) do { VkResult r_ = (x); if (r_ != VK_SUCCESS) { fprintf(stderr, "vulkan: %s failed (%d)\n", #x, r_); return -1; } } while (0)
@@ -390,7 +402,7 @@ int vk_init(SDL_Window *win, bool vsync, char *err, size_t errlen)
 	VkCommandPoolCreateInfo pci = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, .queueFamilyIndex = V.qfam };
 	CHECK(vkCreateCommandPool(V.dev, &pci, NULL, &V.pool));
 	VkDescriptorPoolSize ps = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MAX_SETS };
-	VkDescriptorPoolCreateInfo dpi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = MAX_SETS, .poolSizeCount = 1, .pPoolSizes = &ps };
+	VkDescriptorPoolCreateInfo dpi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT, .maxSets = MAX_SETS, .poolSizeCount = 1, .pPoolSizes = &ps };
 	CHECK(vkCreateDescriptorPool(V.dev, &dpi, NULL, &V.dpool));
 	VkDescriptorSetLayoutBinding b = { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL };
 	VkDescriptorSetLayoutCreateInfo dli = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 1, .pBindings = &b };
@@ -729,9 +741,21 @@ static GpuTex *rgba_tex(const uint8_t *rgba, int w, int h)
 int vk_avatar_load(ab_avatar *a)
 {
 	V.avatar = NULL;
+	if (V.avatar_tex || V.avatar_cpu) vkDeviceWaitIdle(V.dev);
+	for (int i = 0; V.avatar_tex && i < V.avatar_ntex; i++) gpu_tex_free(V.avatar_tex[i]);
+	free(V.avatar_tex);
+	free(V.avatar_cpu);
+	V.avatar_tex = NULL;
+	V.avatar_cpu = NULL;
+	for (int i = 0; i < FRAMES; i++) {
+		vkDestroyBuffer(V.dev, V.f[i].abuf, NULL);
+		vkFreeMemory(V.dev, V.f[i].amem, NULL);
+		V.f[i].abuf = VK_NULL_HANDLE;
+		V.f[i].amem = VK_NULL_HANDLE;
+	}
 	if (!a) return 0;
 	static const uint8_t white[4] = { 255, 255, 255, 255 };
-	V.white = rgba_tex(white, 1, 1);
+	if (!V.white) V.white = rgba_tex(white, 1, 1);
 	V.avatar_ntex = ab_avatar_texture_count(a);
 	V.avatar_tex = calloc((size_t)V.avatar_ntex + 1, sizeof *V.avatar_tex);
 	V.avatar_max = ab_avatar_draw(a, NULL, NULL, NULL, NULL, NULL, 0);
@@ -831,6 +855,38 @@ void vk_frame_end(void)
 	V.cur = (V.cur + 1) % FRAMES;
 	V.in_frame = false;
 }
+
+void vk_snapshot(void)
+{
+	vkDeviceWaitIdle(V.dev);
+	GpuTex *g = V.snap;
+	if (!g) {
+		g = calloc(1, sizeof *g);
+		if (!g) return;
+		track(g);
+		if (make_image(VK_GAME_W, VK_GAME_H, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+			&g->image, &g->mem, &g->view)) { gpu_tex_free(g); return; }
+		// The frame's alpha is whatever blending left there: read it as 1.
+		vkDestroyImageView(V.dev, g->view, NULL);
+		g->view = VK_NULL_HANDLE;
+		VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = g->image, .viewType = VK_IMAGE_VIEW_TYPE_2D,
+			.format = VK_FORMAT_R8G8B8A8_UNORM, .components.a = VK_COMPONENT_SWIZZLE_ONE,
+			.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 } };
+		if (vkCreateImageView(V.dev, &vi, NULL, &g->view) != VK_SUCCESS || !(g->set = make_set(g->view, V.sampler))) { gpu_tex_free(g); return; }
+		V.snap = g;
+	}
+	VkCommandBuffer cmd = one_shot_begin();
+	barrier(cmd, g->image, 1, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT,
+		VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+	VkImageCopy c = { { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { 0, 0, 0 }, { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { 0, 0, 0 },
+		{ VK_GAME_W, VK_GAME_H, 1 } };
+	vkCmdCopyImage(cmd, V.target, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+	barrier(cmd, g->image, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
+		VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+	one_shot_end(cmd);
+}
+
+void vk_draw_snapshot(Color tint) { quad(V.snap, 0, 0, 1, 1, 0, 0, VK_GAME_W, VK_GAME_H, tint, 0, 0, 0, 1, 0); }
 
 int vk_read_frame(uint8_t *rgba)
 {

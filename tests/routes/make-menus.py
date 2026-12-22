@@ -10,8 +10,8 @@ def taps(lines, *steps):
         lines.append(f'{f + 2} -')
 
 p = ['# Pause menu route (made by tests/routes/make-menus.py).']
-steps = [(800, 'A'), (980, 'X'), (1100, 'Start')]
-f = 1120
+steps = [(800, 'A'), (980, 'X'), (1400, 'Start')]   # "Get Ready" ends at 1372; Start does nothing before
+f = 1420
 def at(b, gap=10):
     global f
     steps.append((f, b)); f += gap
@@ -44,6 +44,7 @@ f += 100
 steps2 = [(f, 'Start'), (f + 60, 'Start'), (f + 80, 'Down'), (f + 90, 'A')]   # resume; pause; Restart Level
 taps(p, *steps2)
 p.append(f'# frames: run {f + 700}')
+p.append('# visits: PauseScreen CreditScreen')
 open('tests/routes/pause.route', 'w').write('\n'.join(p) + '\n')
 print('pause.route: run', f + 700, 'frames')
 
@@ -51,5 +52,6 @@ smoke = [l for l in open('tests/routes/smoke.route').read().splitlines()
          if not l.startswith('#') and int(l.split()[0]) < 2800]
 e = ['# Score screen error box route (made by tests/routes/make-menus.py).'] + smoke
 taps(e, (2850, 'B'), (2950, 'A'), (3050, 'Y'))
+e.append('# visits: ScoreScreen GenericErrScreen')
 open('tests/routes/err.route', 'w').write('\n'.join(e) + '\n')
 print('err.route: run 3500 frames')

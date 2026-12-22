@@ -90,7 +90,8 @@ PadState input_pad(void)
 		if (rt > s.rt) s.rt = rt;
 	}
 	const bool *k = SDL_GetKeyboardState(NULL);
-	if (k[SDL_SCANCODE_RETURN] || k[SDL_SCANCODE_SPACE] || k[SDL_SCANCODE_KP_ENTER]) s.buttons |= BTN_A;
+	const bool alt = k[SDL_SCANCODE_LALT] || k[SDL_SCANCODE_RALT];   // Alt+Enter is full screen, not A
+	if ((k[SDL_SCANCODE_RETURN] && !alt) || k[SDL_SCANCODE_SPACE] || k[SDL_SCANCODE_KP_ENTER]) s.buttons |= BTN_A;
 	if (k[SDL_SCANCODE_BACKSPACE]) s.buttons |= BTN_B;
 	if (k[SDL_SCANCODE_X]) s.buttons |= BTN_X;
 	if (k[SDL_SCANCODE_Y]) s.buttons |= BTN_Y;

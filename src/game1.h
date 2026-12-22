@@ -50,6 +50,8 @@ extern char game_high_score_names[SAVE_SCORES][SAVE_NAME];
 extern int game_high_scores[SAVE_SCORES];
 
 bool game_avatar_male_now(void);
+bool game_options_ready(void);   // the port's: a menu is up where Y does nothing in the game (title, Choose one, pause list)
+void game_avatar_changed(void);  // the port's: game_avatar_male or game_avatar_height has changed
 const char *game_player_name(void);
 void game_add_high_score(const char *name, int value);
 
@@ -67,6 +69,7 @@ void th_transition_out(TransitionHelper *t);
 void generic_err_screen_new(int controller_index, const char *str);
 void score_screen_new(Player *p);
 void pause_screen_new(Player *p);
+bool pause_screen_on_list(const Screen *s);   // the pause menu, on its main list
 
 // Platform: the save file (Game1.optionSet in "BabyMakerStorage/SaveData.sav").
 bool plat_load_options(OptionSet *o);          // false: no save, or a damaged one (the defaults are used)

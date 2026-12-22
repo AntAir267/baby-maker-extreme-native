@@ -98,8 +98,10 @@ The essentials:
 - Routes (tests/routes/): smoke.route (make-smoke.py; title to score screen, 4200 frames),
   avatar.route (the same in Avatar mode),
   pause.route and err.route (make-menus.py; pause menu with every outfit piece, tips, volumes
-  round the clock, credits, other games, pad unplug, restart level: 3110 frames; the score
-  screen's B error box, A, then Y restart: 3500 frames).
+  round the clock, credits, other games, pad unplug, restart level: 3410 frames; the score
+  screen's B error box, A, then Y restart: 3500 frames). A "# visits:" line names the screens a route
+  must reach and lockstep.sh fails without them: until 2026-12-22 pause.route pressed Start during "Get
+  Ready", where the game ignores it, and so passed without ever opening the pause menu.
 - The dump has `rand=N` after `music=` in both (NextDouble calls so far; the reference counts
   them with ref/shim/RefCore.cs CountingRandom), so a divergence shows at the first differing draw.
 - tests/pixels.sh ROUTE "F1 F2.." [NAME]: shots from the reference and babymaker --test (lavapipe;
@@ -177,6 +179,23 @@ The essentials:
   avatar to 250 pixels, so it only shifts the figure slightly.
 - tests/avatar.sh: stand-in, female, hidden, a made-up .glb and five files that must be refused (the
   program says why and uses the stand-in). No real 360sona export has been tried in this port.
+
+## Options screen (src/options.c, src/settings.c) [verified 2026-12-22 unless marked]
+- The port's own, opened with Y where the game doesn't use it: the title, "Choose one" and the pause
+  menu's list (game_options_ready). Drawn like the pause menu, over a darkened copy of the last frame
+  (vk_snapshot).
+- While it is open the game stands still: no update, no draw, no random numbers, the music paused. The
+  buttons that close it stay hidden from the game until let go, or B would also leave the pause menu.
+- The avatar's body type (game_avatar_male) stands in for the profile's; the game reads it as the baby's
+  sex at the next restart and on the score screen.
+- settings.ini holds what was chosen on the screen or with F11; the command line's choices are for one run
+  and aren't saved. Unusable lines keep the defaults; the file is replaced in one step.
+- tests/options.sh: the pause route with six visits gives the game the same 3,469 frames (state, random
+  numbers, every draw call) as without; an avatar chosen on the screen looks the same as one started with;
+  damaged and unwritable settings files. In a real window (a nested headless Wayland desktop) the
+  display row switches between 1280x720 and the full 1920x1080 and the choice holds at the next start; no Vulkan
+  validation errors.
+- Not checked: rumble on a real pad, and VSync's effect on a real monitor.
 
 ## Save file (src/save.c) [verified 2026-12-21]
 - The original's SaveData.sav: Game1.optionSet as XmlSerializer writes it, in the user's folder
