@@ -5,7 +5,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 O=work/runs/texcompare
 mkdir -p "$O"
-make -j"${T7_JOBS:-4}" build/assetcheck > "$O/build.log" 2>&1 || { tail -30 "$O/build.log"; exit 1; }
+make -j"${JOBS:-${CMAKE_BUILD_PARALLEL_LEVEL:-4}}" build/assetcheck > "$O/build.log" 2>&1 || { tail -30 "$O/build.log"; exit 1; }
 ref/make-ref.sh > work/make-ref.log 2>&1 || { tail -n 30 work/make-ref.log; exit 1; }
 build/assetcheck "$HOME/.local/share/babymaker-native/game" > "$O/c.txt"
 tests/run-ref.sh tests/routes/smoke.route 2 "$O/ref" --texhash > "$O/ref.log" 2>&1

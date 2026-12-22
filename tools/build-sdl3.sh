@@ -10,4 +10,4 @@ mkdir -p "$B"
 tar -xzf third_party/SDL3-3.4.18.tar.gz -C "$B"
 cmake -S "$B/SDL3-3.4.18" -B "$B/b" -G Ninja -DCMAKE_BUILD_TYPE=Release \
 	-DCMAKE_INSTALL_PREFIX="$NATIVE" -DCMAKE_INSTALL_LIBDIR=lib -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
-cmake --build "$B/b" -j"${T7_JOBS:-$(nproc)}" && cmake --install "$B/b"
+cmake --build "$B/b" -j"${JOBS:-${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc)}}" && cmake --install "$B/b"

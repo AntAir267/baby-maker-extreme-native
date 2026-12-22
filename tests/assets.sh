@@ -5,7 +5,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 O=work/runs/assets
 mkdir -p "$O"
-make -j"${T7_JOBS:-4}" build/assetcheck > "$O/build.log" 2>&1 || { tail -30 "$O/build.log"; exit 1; }
+make -j"${JOBS:-${CMAKE_BUILD_PARALLEL_LEVEL:-4}}" build/assetcheck > "$O/build.log" 2>&1 || { tail -30 "$O/build.log"; exit 1; }
 G=$HOME/.local/share/babymaker-native
 build/assetcheck "$G/game" --png "$O/png" > "$O/folder.txt"; a=$?
 build/assetcheck "$G/package/"* > "$O/package.txt"; b=$?

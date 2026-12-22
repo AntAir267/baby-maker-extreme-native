@@ -5,7 +5,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 O=work/runs/physcheck
 mkdir -p "$O"
-make -j"${T7_JOBS:-4}" build/physcheck > "$O/build.log" 2>&1 || { grep -E "error|warning" "$O/build.log" | head -30; exit 1; }
+make -j"${JOBS:-${CMAKE_BUILD_PARALLEL_LEVEL:-4}}" build/physcheck > "$O/build.log" 2>&1 || { grep -E "error|warning" "$O/build.log" | head -30; exit 1; }
 ref/make-ref.sh > work/make-ref.log 2>&1 || { tail -n 30 work/make-ref.log; exit 1; }
 D=$(for d in work/dotnet ../*/work/dotnet; do [ -x "$d/dotnet" ] && { echo "$d"; break; }; done)
 DOTNET_ROOT=$PWD/$D DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 work/ref-build/bin/babymaker-ref --physcheck "$O/ref.txt" > "$O/ref.log" 2>&1 || { tail -20 "$O/ref.log"; exit 1; }
