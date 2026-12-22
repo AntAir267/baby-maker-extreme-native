@@ -92,8 +92,7 @@ The essentials:
 - The physics "thread" runs where the game signals it (end of GameScreen.Update in AIR_PHASE,
   end of Initialize on restart), as in the reference.
 - Not yet ported or stubbed: costume mouths/eyes and child skeletons (the dino has none; character.c stops if it meets one),
-  the save file (plat_load/save_options; test runs
-  start empty, as the reference's), keyboard input (absent in test runs), trial mode (off: the
+  keyboard input (absent in test runs), trial mode (off: the
   pause menu's trial particles and Buy button are left out). Exit from the pause menu ends the
   test run after that update [guess: the reference's Game.Exit timing is not checked by a route].
 - Routes (tests/routes/): smoke.route (make-smoke.py; title to score screen, 4200 frames),
@@ -158,6 +157,20 @@ The essentials:
   the program writes (--wav): the difference is about -148 dB on all three routes. A normal run through
   SDL's disk driver gives the title song at gain 0.400 with a -147 dB residual. The original can't be compared by
   ear or sample: FNA decodes neither XMA nor WMA here.
+
+## Save file (src/save.c) [verified 2026-12-21]
+- The original's SaveData.sav: Game1.optionSet as XmlSerializer writes it, in the user's folder
+  (~/.local/share/babymaker-native/save/). An Xbox save should load as it is: only the line ends
+  differ, and those are tested; no real Xbox save has been tried.
+- tests/save.sh starts the reference and the port from the same file (none, played with awkward names,
+  Windows line ends, reordered with unknown and missing elements, another version, truncated, a bad
+  number) and plays to the restart that saves: every frame identical, the files left byte-identical.
+- The port's own: it also saves when the player quits (the original only on Restart, so a score was
+  lost by leaving from the score screen), but never before the save has been loaded; a damaged file is
+  kept as SaveData.sav.damaged before starting afresh (the original just overwrites it); the file is
+  replaced in one step; a failed write shows the original's error box with PC wording. High scores are
+  entered as "Player" (the Xbox used the gamertag).
+- Test runs have no save unless --save FILE names one.
 
 ## Physics (C, src/farseer/) [verified 2026-11-18 unless marked]
 - The reachable subset of Farseer 2.1.2 ported to C11 (~3,400 lines with src/xmath.h): simulator,

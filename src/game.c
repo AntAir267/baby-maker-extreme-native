@@ -23,8 +23,8 @@ static int m_iMessageDisplayMinute, m_iTimePlayed;
 static bool m_bSaveOptionsRequested, m_bLoadOptionsRequested, m_bCanSave, m_bDisplayedFailure;
 static AvatarHandler avatar_storage, *m_avatar;
 bool game_avatar_male = true;      // the profile's avatar body type (reference: --avatar)
-char game_high_score_names[20][64];
-int game_high_scores[20];
+char game_high_score_names[SAVE_SCORES][SAVE_NAME];
+int game_high_scores[SAVE_SCORES];
 
 int game1_time_played(void) { return m_iTimePlayed; }
 bool game_is_trial(void) { return false; }       // the port plays as a bought copy
@@ -94,17 +94,41 @@ void game_set_options_default(void)
 void game_load_global_options(void) { if (!m_bLoadOptionsRequested) m_bLoadOptionsRequested = true; }
 void game_save_global_options(void) { if (!m_bSaveOptionsRequested) m_bSaveOptionsRequested = true; }
 
+static bool save_options(void)
+{
+	OptionSet o = { .version = 1, .music = (int)rint((double)(mmp_volume() * 10.0f)), .effects = (int)rint((double)(snd_master_volume * 10.0f)),
+		.message_displayed = m_bMessageDisplayed, .message_minute = m_iMessageDisplayMinute, .time_played = m_iTimePlayed };
+	memcpy(o.names, game_high_score_names, sizeof o.names);
+	memcpy(o.scores, game_high_scores, sizeof o.scores);
+	return plat_save_options(&o);
+}
+
+void game_save_on_quit(void) { if (m_bCanSave) save_options(); }   // not before the save has been loaded
+
 static void handle_save_load_options(void)
 {
 	// The storage device is always there (no selector); the Guide is never visible.
 	if (m_bSaveOptionsRequested) {
-		plat_save_options();
+		bool saved = save_options();
 		m_bSaveOptionsRequested = false;
+		if (!saved && !m_bDisplayedFailure) {   // Game1.DisplaySaveFailure, in words that fit a PC
+			m_bDisplayedFailure = true;
+			generic_err_screen_new(cm_active_menu_index, "Your progress could not be\nsaved.\nCheck that the disk has free\nspace and that the game may\nwrite to its save folder.");
+		}
 		return;
 	}
 	if (!m_bLoadOptionsRequested) return;
 	m_bCanSave = true;
-	if (!plat_load_options()) game_set_options_default();
+	OptionSet o;
+	if (plat_load_options(&o)) {
+		mmp_set_volume((float)o.music / 10.0f);
+		snd_master_volume = (float)o.effects / 10.0f;
+		m_bMessageDisplayed = o.message_displayed;
+		m_iMessageDisplayMinute = o.message_minute;
+		m_iTimePlayed = o.time_played;
+		memcpy(game_high_score_names, o.names, sizeof o.names);
+		memcpy(game_high_scores, o.scores, sizeof o.scores);
+	} else game_set_options_default();
 	m_bLoadOptionsRequested = false;
 	m_bDisplayedFailure = false;
 }

@@ -53,7 +53,7 @@ static void err_handle_input(Screen *s, const TimeTracker *t)
 	if (cm_pressed_activate(e->index) || cm_pressed_start(e->index)) game_pop_screen("");
 }
 
-static void generic_err_screen_new(int controller_index, const char *str)
+void generic_err_screen_new(int controller_index, const char *str)
 {
 	GenericErrScreen *e = scr_alloc(sizeof *e);
 	e->base.update = no_update;

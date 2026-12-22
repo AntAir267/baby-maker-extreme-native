@@ -1,16 +1,18 @@
 // babymaker: Baby Maker Extreme, native (Linux, Vulkan).
 //   babymaker [--game PATH] [--windowed|--fullscreen] [--novsync]
 //   babymaker --test [--game PATH] [--route FILE] [--frames N] [--seed N] [--shot FRAME FILE]...
-//             [--dump FILE] [--drawlog FILE] [--avatar male|female] [--window] [--wav FILE]
+//             [--dump FILE] [--drawlog FILE] [--avatar male|female] [--window] [--wav FILE] [--save FILE]
 // PATH is the player's copy: the Xbox package file (LIVE) or a folder with its unpacked files.
 // Without --game it looks in $BABYMAKER_GAME, then ~/.local/share/babymaker-native/game, then
 // .../package/<the package file>.
 // --test runs a scripted route (tests/routes/) through the real renderer, headless unless --window,
 // with the same dump and draw log as babymaker-test, and screenshots for tests/pixels.sh. Test runs are
 // silent; --wav writes what would be heard (48 kHz stereo float, 800 samples an update).
-// Not here yet: the save file, the Xbox avatar, the options menu.
+// The save file is ~/.local/share/babymaker-native/save/SaveData.sav; test runs use --save FILE or none.
+// Not here yet: the Xbox avatar, the options menu.
 #include <SDL3/SDL.h>
 #include <dirent.h>
+#include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -76,10 +78,8 @@ void plat_sb_begin(void) { drawlog_begin(sr_batch_matrix()); vk_begin(sr_batch_m
 void plat_sb_end(void) { drawlog_end(); vk_end(); }
 void plat_sb_clear(Color c) { drawlog_clear(c); vk_clear(c); }
 void plat_sb_avatar(void) { drawlog_avatar(); }   // the Xbox avatar: not drawn yet (DESIGN.md)
-bool plat_load_options(void) { return false; }    // the save file: not yet (DESIGN.md)
-void plat_save_options(void) {}
 
-// ------------------------------------------------------------------------------- finding the game
+// ---------------------------------------------------------------------------------- the user's folder
 static const char *home(void) { const char *h = getenv("HOME"); return h ? h : "."; }
 
 static void data_path(char *out, size_t n, const char *rest)
@@ -89,6 +89,42 @@ static void data_path(char *out, size_t n, const char *rest)
 	else snprintf(out, n, "%s/.local/share/babymaker-native%s", home(), rest);
 }
 
+// -------------------------------------------------------------------------------------- the save file
+static const char *save_file;   // --save; NULL in a test run: no save
+
+static const char *save_path(void)
+{
+	static char path[1024];
+	if (save_file || test) return save_file;
+	data_path(path, sizeof path, "/save");
+	if (!SDL_CreateDirectory(path)) SDL_Log("save folder %s: %s", path, SDL_GetError());
+	data_path(path, sizeof path, "/save/SaveData.sav");
+	return path;
+}
+
+bool plat_load_options(OptionSet *o)
+{
+	const char *p = save_path();
+	SaveResult r = p ? save_read(p, o) : SAVE_NONE;
+	if (r == SAVE_DAMAGED) {   // the next save would replace it: keep what was there
+		char keep[1100];
+		snprintf(keep, sizeof keep, "%s.damaged", p);
+		SDL_Log("the save file can't be read; starting afresh, the old one is kept as %s", keep);
+		if (rename(p, keep)) SDL_Log("...but it couldn't be renamed");
+	}
+	return r == SAVE_OK;
+}
+
+bool plat_save_options(const OptionSet *o)
+{
+	const char *p = save_path();
+	if (!p) return true;
+	bool ok = save_write(p, o);
+	if (!ok) SDL_Log("can't save to %s: %s", p, strerror(errno));
+	return ok;
+}
+
+// ------------------------------------------------------------------------------- finding the game
 static const char *find_game(const char *arg)
 {
 	static char path[1024];
@@ -189,6 +225,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--seed") && v) { seed = atoi(v); i++; }
 		else if (!strcmp(a, "--dump") && v) { dump_path = v; i++; test = true; }
 		else if (!strcmp(a, "--drawlog") && v) { draws_path = v; i++; test = true; }
+		else if (!strcmp(a, "--save") && v) { save_file = v; i++; }
 		else if (!strcmp(a, "--wav") && v) { wav_path = v; i++; test = true; }
 		else if (!strcmp(a, "--avatar") && v) { game_avatar_male = strcmp(v, "female") != 0; i++; }
 		else if (!strcmp(a, "--shot") && i + 2 < argc && nshots < 64) { shots[nshots].frame = atoi(argv[i + 1]); shots[nshots].file = argv[i + 2]; nshots++; i += 2; test = true; }
@@ -266,6 +303,7 @@ int main(int argc, char **argv)
 		else if (now - next > step * 10) next = now;   // fell far behind (a stall): don't race to catch up
 	}
 	if (test) harness_close();
+	else game_save_on_quit();
 	free(shot);
 	out_close();
 	vk_shutdown();

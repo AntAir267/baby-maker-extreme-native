@@ -15,5 +15,5 @@
   "approach": "The C# game's logic rewritten by hand as C with a native Vulkan renderer, checked frame by frame against the original program running on FNA; assets are read from the player's own copy",
   "maintainers": [{ "name": "AntAir267", "link": "https://github.com/AntAir267" }],
   "help": ["Playing it and reporting bugs"],
-  "notes": "Early alpha: the whole game plays with its sound, but nothing is saved and the avatar in Avatar mode isn't drawn."
+  "notes": "Early alpha: the whole game plays, with its sound and saves, but the avatar in Avatar mode isn't drawn yet."
 }

@@ -1,6 +1,7 @@
 // Game1 and the screens (Screens/*.cs), Mp3MusicPlayer, the splash dino.
 #pragma once
 #include "player.h"
+#include "save.h"
 
 typedef struct Screen Screen;
 struct Screen {
@@ -45,8 +46,8 @@ void game_save_global_options(void);
 void game_exit(void);             // Game1.ExitGame
 bool game_exit_called(void);      // Game.Exit has been called (the platform layer ends the run)
 extern bool game_avatar_male;
-extern char game_high_score_names[20][64];
-extern int game_high_scores[20];
+extern char game_high_score_names[SAVE_SCORES][SAVE_NAME];
+extern int game_high_scores[SAVE_SCORES];
 
 bool game_avatar_male_now(void);
 const char *game_player_name(void);
@@ -63,12 +64,14 @@ void th_transition_in(TransitionHelper *t);
 void th_transition_out(TransitionHelper *t);
 
 // screens2.c
+void generic_err_screen_new(int controller_index, const char *str);
 void score_screen_new(Player *p);
 void pause_screen_new(Player *p);
 
 // Platform: the save file (Game1.optionSet in "BabyMakerStorage/SaveData.sav").
-bool plat_load_options(void);   // false: no save (defaults are set by the caller)
-void plat_save_options(void);
+bool plat_load_options(OptionSet *o);          // false: no save, or a damaged one (the defaults are used)
+bool plat_save_options(const OptionSet *o);
+void game_save_on_quit(void);                  // the port's: the original saves only on Restart
 
 // MusicPlayer/Mp3MusicPlayer.cs
 void mmp_initialize(const char *file, bool should_replay, bool force_replay);

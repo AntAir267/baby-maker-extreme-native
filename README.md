@@ -16,10 +16,11 @@ Works:
   routes (11,000 frames) every game value, random number and draw call is the same as the original program running on
   FNA; sampled screenshots match it to within 3 of 255 colour levels.
 - All the sound effects and music.
+- High scores and volume settings are saved, in `~/.local/share/babymaker-native/save/SaveData.sav`. It is the original's
+  own save format.
 - Any controller, plugged in at any time, with rumble; and the keyboard.
 
 Not there yet:
-- **Nothing is saved**: high scores and settings are forgotten when you quit.
 - Avatar mode starts, but the avatar isn't drawn.
 - No options menu for the port itself. Linux only (x86-64).
 
@@ -66,7 +67,7 @@ F11 or Alt+Enter switches full screen. `--windowed`, `--fullscreen` and `--novsy
 
 `ref/` builds the original program, decompiled on your own machine from your own copy, on
 [FNA](https://github.com/FNA-XNA/FNA). `tests/lockstep.sh` plays a scripted route through both and compares every
-frame; `tests/pixels.sh` compares screenshots; `tests/sound.sh` checks the sound. [DESIGN.md](DESIGN.md) explains the game, the port and the checks.
+frame; `tests/pixels.sh` compares screenshots; `tests/sound.sh` checks the sound and `tests/save.sh` the save file. [DESIGN.md](DESIGN.md) explains the game, the port and the checks.
 
 ## Licence
 

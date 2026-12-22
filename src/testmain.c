@@ -1,7 +1,7 @@
 // babymaker-test: runs the C game headless on a scripted route and writes the reference's dump
 // format (ref/RefMain.cs: state line per update, then the frame's events), for tests/lockstep.sh.
 //   babymaker-test --game DIR [--route FILE] [--frames N] [--seed N] [--dump FILE] [--drawlog FILE]
-//                  [--avatar male|female]
+//                  [--avatar male|female] [--save FILE]
 // --drawlog writes "F <frame>" and the frame's draw lines (src/drawlog.h) and adds dl=<hash> to the
 // dump's state lines, as the reference's --drawlog does.
 // DIR is the package file or the unpacked folder (holding 584E07D1/).
@@ -48,8 +48,9 @@ void plat_sfx_play(const char *n, float v, float p) { (void)n; (void)v; (void)p;
 void plat_song_play(const char *n) { (void)n; }
 void plat_song_pause(bool p) { (void)p; }
 void plat_song_stop(void) {}
-bool plat_load_options(void) { return false; }   // test runs start from an empty save folder
-void plat_save_options(void) {}
+static const char *save_file;   // --save; without it a run starts with no save and writes none
+bool plat_load_options(OptionSet *o) { return save_file && save_read(save_file, o) == SAVE_OK; }
+bool plat_save_options(const OptionSet *o) { return !save_file || save_write(save_file, o); }
 
 int main(int argc, char **argv)
 {
@@ -62,6 +63,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--seed") && i + 1 < argc) seed = atoi(argv[++i]);
 		else if (!strcmp(argv[i], "--dump") && i + 1 < argc) dump_path = argv[++i];
 		else if (!strcmp(argv[i], "--drawlog") && i + 1 < argc) draws_path = argv[++i];
+		else if (!strcmp(argv[i], "--save") && i + 1 < argc) save_file = argv[++i];
 		else if (!strcmp(argv[i], "--avatar") && i + 1 < argc) game_avatar_male = strcmp(argv[++i], "female") != 0;
 		else die("unknown argument ", argv[i]);
 	}

@@ -6,6 +6,7 @@ cd "$(dirname "$0")/.."
 route=$1 frames=$2 out=$3; shift 3
 mkdir -p "$out"
 rm -rf "$out/save"
+if [ -n "${REF_SAVE:-}" ]; then mkdir -p "$out/save/BabyMakerStorage" && cp "$REF_SAVE" "$out/save/BabyMakerStorage/SaveData.sav"; fi   # start from this save
 D=$(for d in work/dotnet ../*/work/dotnet; do [ -x "$d/dotnet" ] && { echo "$d"; break; }; done)
 export DOTNET_ROOT=$PWD/$D PATH=$PWD/$D:$PATH DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
 [ -n "${REF_WINDOW:-}" ] || export SDL_VIDEODRIVER=offscreen

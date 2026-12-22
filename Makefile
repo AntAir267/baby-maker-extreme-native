@@ -14,7 +14,7 @@ FFMPEG_LIBS := $(shell pkg-config --libs libavformat libavcodec libavutil libswr
 
 FARSEER_SRC := $(wildcard src/farseer/*.c)
 
-GAME_SRC := src/engine.c src/props.c src/player.c src/game.c src/music.c src/screens2.c src/assets.c src/proptables.c src/drawlog.c src/character.c
+GAME_SRC := src/save.c src/engine.c src/props.c src/player.c src/game.c src/music.c src/screens2.c src/assets.c src/proptables.c src/drawlog.c src/character.c
 
 all: $(BUILD)/assetcheck $(BUILD)/physcheck $(BUILD)/babymaker-test $(BUILD)/babymaker
 
