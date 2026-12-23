@@ -197,6 +197,17 @@ The essentials:
 - Not checked: a controller in somebody's hands, Bluetooth, and SDL's own drivers for PlayStation and
   Switch pads (hidraw), which it prefers to Linux's when it may open the device.
 
+## Steam Deck (tests/deck.sh) [verified 2026-12-22 on SteamOS 3.9.10 unless marked]
+- Built in an Ubuntu 26.04 container, run on SteamOS itself: its FFmpeg has the same library versions.
+- Eight runs headless on the Deck's graphics chip (smoke, pause, avatar male and female, error; three of them again
+  through a virtual controller): the same state and draw calls as on a PC, whose runs match the original.
+- Pictures against lavapipe's, five frames of the smoke route: 55 dB or better, no channel off by more than 7.
+- In a hidden 1280x800 gamescope at 60 Hz: the picture is 1280x720 with 40 black rows above and below; 4,198
+  frames at 59.86 a second, median 16.67 ms, 99% under 17.11. Two were over 25 ms: 210 ms at start-up and
+  66 ms at the first frames of a level [guess: its pictures' first use]. Unpaced, a frame takes 0.53 ms.
+- Started as a player starts it, music reaches the sound server, and it quits cleanly when told to.
+- Not checked: Gaming Mode, the Deck's own buttons, screen and speakers, an OLED Deck's 90 Hz, battery use.
+
 ## Options screen (src/options.c, src/settings.c) [verified 2026-12-22 unless marked]
 - The port's own, opened with Y where the game doesn't use it: the title, "Choose one" and the pause
   menu's list (game_options_ready). Drawn like the pause menu, over a darkened copy of the last frame

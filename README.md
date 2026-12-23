@@ -62,6 +62,13 @@ It has been played by scripts far more than by people, so expect rough edges, an
    `~/.local/share/babymaker-native/game`.
 4. `build/babymaker`, or `build/babymaker --game /path/to/your/copy`.
 
+### On a Steam Deck
+
+SteamOS has no compiler, so build in a container (for example an Ubuntu 26.04 one made with `distrobox`, which SteamOS
+includes); the program that comes out runs on SteamOS itself, outside the container. It fills the 1280x800 screen with thin
+black bars above and below and keeps 60 frames a second. That was tested on a hidden screen with scripted controllers:
+nobody has yet played it on a Deck in Gaming Mode.
+
 ## Controls
 
 | Xbox pad | Keyboard | |

@@ -322,6 +322,28 @@ static void write_png(const char *path, const uint8_t *rgba, int w, int h)
 }
 
 // ------------------------------------------------------------------------------------------ main
+static int by_size(const void *a, const void *b)
+{
+	const float x = *(const float *)a, y = *(const float *)b;
+	return (x > y) - (x < y);
+}
+
+static void report_gaps(float *gaps, int n)
+{
+	int late = 0, used = 0;
+	double sum = 0;
+	for (int f = 0; f < n; f++) {
+		if (gaps[f] <= 0) continue;
+		if (gaps[f] > 25.0f) { late++; if (late <= 10) SDL_Log("frame %d came after %.1f ms", f, gaps[f]); }
+		sum += gaps[f];
+		gaps[used++] = gaps[f];
+	}
+	if (!used) return;
+	qsort(gaps, (size_t)used, sizeof *gaps, by_size);
+	SDL_Log("frame times: %d frames, %.2f a second, median %.2f ms, 99%% under %.2f, longest %.2f, %d over 25 ms",
+		used, used * 1000.0 / sum, gaps[used / 2], gaps[used * 99 / 100], gaps[used - 1], late);
+}
+
 int main(int argc, char **argv)
 {
 	const char *game_arg = NULL, *route = NULL, *dump_path = NULL, *draws_path = NULL, *wav_path = NULL;
@@ -414,6 +436,8 @@ int main(int argc, char **argv)
 	Uint64 next = SDL_GetTicksNS();
 	uint8_t *shot = nshots ? malloc((size_t)VK_GAME_W * VK_GAME_H * 4) : NULL;
 	bool quit = false;
+	float *gaps = test && window_test ? calloc((size_t)frames, sizeof *gaps) : NULL;   // ms from each frame shown to the next
+	Uint64 shown = 0;
 	for (int f = 0; !quit; f++) {
 		if (test) harness_frame(f);
 		if (pads_test) padtest_route(f, harness_pad(0));
@@ -448,6 +472,11 @@ int main(int argc, char **argv)
 		if (!waits) game_draw(16);
 		if (port_ui) options_draw();
 		vk_frame_end();
+		if (gaps) {
+			Uint64 t = SDL_GetTicksNS();
+			if (shown) gaps[f] = (float)(t - shown) / 1e6f;
+			shown = t;
+		}
 		if (test && !waits) harness_after_draw(f);
 		for (int i = 0; i < nshots; i++)
 			if (shots[i].frame == f && !vk_read_frame(shot)) write_png(shots[i].file, shot, VK_GAME_W, VK_GAME_H);
@@ -458,6 +487,8 @@ int main(int argc, char **argv)
 		if (next > now) SDL_DelayPrecise(next - now);
 		else if (now - next > step * 10) next = now;   // fell far behind (a stall): don't race to catch up
 	}
+	if (gaps) report_gaps(gaps, frames);
+	free(gaps);
 	if (test) harness_close();
 	else game_save_on_quit();
 	free(shot);

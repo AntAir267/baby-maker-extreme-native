@@ -26,6 +26,7 @@ $(BUILD)/babymaker-test: src/testmain.c src/harness.c $(GAME_SRC) $(ASSET_SRC) $
 # Vulkan. Shaders compile to SPIR-V headers at build time. (Adapted from our other XNA port.)
 NATIVE := third_party/native
 SDL_LIB := $(NATIVE)/lib/libSDL3.so.0
+SDL_COPY := $(BUILD)/lib/libSDL3.so.0
 # The avatar's figure: AntBox 360's antavatar, copied as it is (CREDITS.md), so built without our warnings.
 AVATAR_LIB := $(BUILD)/libantavatar.a
 PROG_SRC := src/main.c src/harness.c src/vk.c src/options.c src/settings.c src/padtest.c src/input.c src/sound.c src/out.c $(GAME_SRC) $(ASSET_SRC) $(FARSEER_SRC)
@@ -33,6 +34,11 @@ SHADERS := $(BUILD)/shaders/sprite_vert.h $(BUILD)/shaders/sprite_frag.h $(BUILD
 
 $(SDL_LIB):
 	tools/build-sdl3.sh
+
+$(SDL_COPY): $(SDL_LIB)
+	mkdir -p $(BUILD)/lib
+	cp -a $(NATIVE)/lib/libSDL3.so* $(BUILD)/lib/
+	touch $@
 
 $(BUILD)/shaders/%_vert.h: src/shaders/%.vert | $(BUILD)
 	mkdir -p $(BUILD)/shaders
@@ -48,9 +54,7 @@ $(AVATAR_LIB): src/antavatar/*.c src/antavatar/*.h | $(BUILD)
 	rm -f $@
 	ar rcs $@ $(BUILD)/antavatar/*.o
 
-$(BUILD)/babymaker: $(PROG_SRC) $(AVATAR_LIB) src/*.h src/antavatar/*.h src/farseer/*.h $(SHADERS) $(SDL_LIB) | $(BUILD)
-	mkdir -p $(BUILD)/lib
-	cp -a $(NATIVE)/lib/libSDL3.so* $(BUILD)/lib/
+$(BUILD)/babymaker: $(PROG_SRC) $(AVATAR_LIB) src/*.h src/antavatar/*.h src/farseer/*.h $(SHADERS) $(SDL_COPY) | $(BUILD)
 	$(CC) $(CFLAGS) -I$(NATIVE)/include -I$(BUILD)/shaders $(FFMPEG_CFLAGS) -o $@ $(PROG_SRC) $(AVATAR_LIB) \
 		-L$(NATIVE)/lib -lSDL3 -Wl,-rpath,'$$ORIGIN/lib' -lvulkan $(FFMPEG_LIBS) -lm
 
@@ -63,14 +67,10 @@ $(BUILD)/assetcheck: tools/assetcheck.c $(ASSET_SRC) src/*.h | $(BUILD)
 $(BUILD)/soundcheck: tools/soundcheck.c src/sound.c src/assets.c $(ASSET_SRC) src/*.h | $(BUILD)
 	$(CC) $(CFLAGS) $(FFMPEG_CFLAGS) -o $@ tools/soundcheck.c src/sound.c src/assets.c $(ASSET_SRC) $(FFMPEG_LIBS) -lm
 
-$(BUILD)/padcheck: tools/padcheck.c src/padtest.c src/input.c src/*.h $(SDL_LIB) | $(BUILD)
-	mkdir -p $(BUILD)/lib
-	cp -a $(NATIVE)/lib/libSDL3.so* $(BUILD)/lib/
+$(BUILD)/padcheck: tools/padcheck.c src/padtest.c src/input.c src/*.h $(SDL_COPY) | $(BUILD)
 	$(CC) $(CFLAGS) -Isrc -I$(NATIVE)/include -o $@ tools/padcheck.c src/padtest.c src/input.c -L$(NATIVE)/lib -lSDL3 -Wl,-rpath,'$$ORIGIN/lib' -lm
 
-$(BUILD)/padlive: tools/padlive.c src/input.c src/*.h $(SDL_LIB) | $(BUILD)
-	mkdir -p $(BUILD)/lib
-	cp -a $(NATIVE)/lib/libSDL3.so* $(BUILD)/lib/
+$(BUILD)/padlive: tools/padlive.c src/input.c src/*.h $(SDL_COPY) | $(BUILD)
 	$(CC) $(CFLAGS) -Isrc -I$(NATIVE)/include -o $@ tools/padlive.c src/input.c -L$(NATIVE)/lib -lSDL3 -Wl,-rpath,'$$ORIGIN/lib' -lm
 
 $(BUILD)/proptables: tools/proptables.c src/proptables.c src/proptables.h | $(BUILD)
